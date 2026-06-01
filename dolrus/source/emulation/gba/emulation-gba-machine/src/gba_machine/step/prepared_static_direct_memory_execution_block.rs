@@ -4,7 +4,9 @@ use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayou
 
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
-use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedMemoryEntryKind};
+use crate::gba_machine::arm7tdmi_effect_block::{
+    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedMemoryEntryKind,
+};
 use crate::gba_machine::arm7tdmi_instruction_addressing::instruction_address_for_execution;
 use crate::gba_machine::arm7tdmi_prepared_direct_memory_backend::{
     GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart, prepared_static_thumb_direct_memory_poll_loop_entry_is_supported,
@@ -37,7 +39,9 @@ pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryEx
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     exit_contract: EffectGraphPreparedExitContract,
+    #[cfg(test)]
     prepared_direct_memory_payload_handle: ArenaHandle,
+    direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
     direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     supports_thumb_direct_memory_poll_loop: bool,
@@ -50,7 +54,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     exit_contract: EffectGraphPreparedExitContract,
-    prepared_direct_memory_payload_handle: ArenaHandle,
+    direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
     start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
     instruction_address: u32,
 }
@@ -61,7 +65,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContrac
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     exit_contract: EffectGraphPreparedExitContract,
-    prepared_direct_memory_payload_handle: ArenaHandle,
+    direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
@@ -78,7 +82,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
         exit_contract: EffectGraphPreparedExitContract,
-        prepared_direct_memory_payload_handle: ArenaHandle,
+        direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
         start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
         instruction_address: u32,
     ) -> Self {
@@ -87,7 +91,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
             entry_contract,
             memory_effect_layout,
             exit_contract,
-            prepared_direct_memory_payload_handle,
+            direct_memory_payload,
             start,
             instruction_address,
         }
@@ -147,7 +151,9 @@ impl Default for GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPaylo
             entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::DUMMY,
             memory_effect_layout: EffectGraphMemoryEffectLayout::default(),
             exit_contract: EffectGraphPreparedExitContract::none(),
+            #[cfg(test)]
             prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
+            direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default(),
             direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::default(),
             trusted_static_exit: None,
             supports_thumb_direct_memory_poll_loop: false,
@@ -200,7 +206,9 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
             entry_contract,
             memory_effect_layout,
             exit_contract,
+            #[cfg(test)]
             prepared_direct_memory_payload_handle,
+            direct_memory_payload,
             direct_memory_payload_route: entry_member.direct_memory_payload_route(),
             trusted_static_exit: trusted_static_exit.map(|trusted_static_exit| {
                 successor_source_after_entry_completion
@@ -375,7 +383,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract {
             entry_contract,
             memory_effect_layout: tail_source.memory_effect_layout,
             exit_contract: tail_source.exit_contract,
-            prepared_direct_memory_payload_handle: tail_source.prepared_direct_memory_payload_handle,
+            direct_memory_payload: tail_source.direct_memory_payload,
         })
     }
 }
@@ -443,7 +451,7 @@ fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
         execution_payload.entry_contract,
         execution_payload.memory_effect_layout,
         execution_payload.exit_contract,
-        execution_payload.prepared_direct_memory_payload_handle,
+        execution_payload.direct_memory_payload,
         start,
         instruction_address,
     ))
@@ -487,11 +495,10 @@ pub(super) fn execute_prepared_static_direct_memory_poll_tail_run(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    let direct_memory_payload = machine.prepared_direct_memory_effect_payload_for_payload_handle(run_contract.prepared_direct_memory_payload_handle);
     let Some(prepared_run_step) = machine.try_execute_prepared_static_known_thumb_direct_memory_poll_loop_tail_entry_run(
         run_contract.entry_contract,
         run_contract.memory_effect_layout,
-        direct_memory_payload,
+        run_contract.direct_memory_payload,
         run_contract.exit_contract,
         run_contract.tail_source.start(),
     )?
@@ -591,11 +598,11 @@ pub(super) fn execute_prepared_static_direct_memory_execution_block_run_after_en
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     let payload = run_contract.payload();
     let entry_contract = payload.entry_contract(run_contract.runtime_window_lease);
-    let Some(prepared_run_step) = machine.execute_prepared_static_direct_memory_entry_run(
+    let Some(prepared_run_step) = machine.execute_prepared_static_direct_memory_entry_run_with_payload(
         entry_contract,
         payload.memory_effect_layout,
         payload.exit_contract,
-        payload.prepared_direct_memory_payload_handle,
+        payload.direct_memory_payload,
         payload.direct_memory_payload_route,
         payload.supports_thumb_direct_memory_poll_loop,
     )?

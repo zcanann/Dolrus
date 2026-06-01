@@ -5,8 +5,8 @@ use emulation_arm_core::ArmExecutionMode;
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute, GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute,
+    GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute,
 };
 use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt;
 use super::arm7tdmi_prepared_dense_memory_backend::GbaMachineArm7tdmiPreparedTableInitRunAttempt;
@@ -265,6 +265,26 @@ impl GbaMachine {
         direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
         supports_thumb_direct_memory_poll_loop: bool,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let prepared_direct_memory_payload = self.prepared_direct_memory_effect_payload_for_payload_handle(prepared_direct_memory_payload_handle);
+        self.execute_prepared_static_direct_memory_entry_run_with_payload(
+            run_contract,
+            memory_effect_layout,
+            exit_contract,
+            prepared_direct_memory_payload,
+            direct_memory_payload_route,
+            supports_thumb_direct_memory_poll_loop,
+        )
+    }
+
+    pub(super) fn execute_prepared_static_direct_memory_entry_run_with_payload(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
+        exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
+        prepared_direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+        direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
+        supports_thumb_direct_memory_poll_loop: bool,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let instruction_address = run_contract.instruction_address();
         let max_cycle_count = run_contract.max_cycle_count();
         let prepared_direct_memory_op_count = run_contract.op_count();
@@ -288,28 +308,25 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let mut prepared_direct_memory_payload_op_count = 0;
         if direct_memory_payload_route.allows_layout_entry_probe()
             && let Some(prepared_run_step) =
                 self.try_execute_prepared_static_direct_memory_layout_effect_block_entry_run(run_contract, memory_effect_layout, exit_contract)?
         {
             return Ok(Some(prepared_run_step));
         }
-        if direct_memory_payload_route != GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None && !prepared_direct_memory_payload_handle.is_dummy() {
-            let prepared_direct_memory_payload = self.prepared_direct_memory_effect_payload_for_payload_handle(prepared_direct_memory_payload_handle);
-            prepared_direct_memory_payload_op_count = prepared_direct_memory_payload.op_count();
-            if prepared_direct_memory_payload_op_count != 0
-                && let Some(prepared_run_step) = self.try_execute_prepared_static_composed_direct_memory_layout_effect_block_entry_run(
-                    run_contract,
-                    memory_effect_layout,
-                    prepared_direct_memory_payload,
-                    direct_memory_payload_route,
-                    exit_contract,
-                    supports_thumb_direct_memory_poll_loop,
-                )?
-            {
-                return Ok(Some(prepared_run_step));
-            }
+        let prepared_direct_memory_payload_op_count = prepared_direct_memory_payload.op_count();
+        if direct_memory_payload_route != GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None
+            && prepared_direct_memory_payload_op_count != 0
+            && let Some(prepared_run_step) = self.try_execute_prepared_static_composed_direct_memory_layout_effect_block_entry_run(
+                run_contract,
+                memory_effect_layout,
+                prepared_direct_memory_payload,
+                direct_memory_payload_route,
+                exit_contract,
+                supports_thumb_direct_memory_poll_loop,
+            )?
+        {
+            return Ok(Some(prepared_run_step));
         }
 
         let fallback_reason =

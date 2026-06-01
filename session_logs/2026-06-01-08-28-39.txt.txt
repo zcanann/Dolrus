@@ -1,0 +1,38 @@
+Continued prepared-execution artifact ownership after the BlockMemory copied-payload checkpoint.
+
+Context:
+- Re-read `README.md`, `docs/architecture/dependency-rules.md`, the latest two session logs, `profile.txt`, and `docs/architecture/plans/prepared-execution.md`.
+- Ran a short current 2 Games in 1 prepared-vs-disabled counter smoke before editing. It stayed hash-exact and showed the current pressure had shifted away from the stale generic foreground-wrapper profile sample:
+  - prepared instruction share was about 39.95%.
+  - old-path direct-safe was still about 9296.87 instructions/frame.
+  - hot direct-safe PCs were still centered on `thumb:087FF26C`, `thumb:087FF254`, and the known `thumb:087FFA9A..087FFAB0` gap.
+- Chose another narrow artifact-ownership cleanup rather than widening publication or repeating broad BlockMemory guard elision.
+
+Changes:
+- Added `execute_prepared_static_direct_memory_entry_run_with_payload`, so callers that already own a copied direct-memory payload can enter the composed DirectMemory backend without reopening the payload arena.
+- `GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload` now copies the inner `GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload` used by composed DirectMemory execution.
+- DirectMemory foreground execution-block hits now pass the copied inner payload directly to the backend.
+- DirectMemory poll-tail sources/contracts now carry the copied inner payload instead of retaining/reopening the inner payload handle on tail continuation.
+- The DirectMemory inner payload handle remains test-only in the execution-block payload; import/staging and older span paths still retain their existing handle shape.
+- Updated `docs/architecture/plans/prepared-execution.md` completed baseline with the DirectMemory inner-payload copy checkpoint.
+
+Verification:
+- `cargo fmt`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_direct_memory --lib`
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_to_suppressed_prepared_poll_tail --lib`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_trusted_successor_does_not_reopen_non_poll_runtime_guard --lib`
+- `cargo test --workspace`
+- 2 Games in 1 20s 4-GBA prepared-vs-disabled compare:
+  - command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --allow-visual-failures --json-out "..\captures\20260601-directmemory-copied-inner-payloads.json"`
+  - prepared_status=`VisibleProgress`
+  - disabled_status=`VisibleProgress`
+  - status_match=true
+  - hash_match=true
+  - prepared_final_hash=disabled_final_hash=`0x9E06B125A2607B6D`
+  - scratch JSON capture was removed after reading the result.
+
+Notes:
+- This does not change DirectMemory guards, fences, admission, or poll-tail correctness semantics. It only moves another immutable prepared artifact into the copied execution-block payload.
+- The larger performance gap remains: old-path direct-safe still appears around `thumb:087FF26C`, `thumb:087FF254`, and `thumb:087FFA9A..087FFAB0`. Future work should keep moving toward fused head+tail DirectMemory poll blocks or route-owned successor/fence tokens rather than smaller sidecars.
+- Existing unrelated untracked captures, profile, and runtime failure logs were left untouched.
