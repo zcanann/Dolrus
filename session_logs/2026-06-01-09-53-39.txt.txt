@@ -1,0 +1,22 @@
+Session checkpoint: skip no-static startup analysis
+
+Context
+- Continued prepared-execution cleanup after the empty-image probe checkpoint.
+- The no-static prepared lane is used as an isolation mode, so it should not pay for startup effect-graph analysis when it cannot publish static prepared blocks.
+
+Changes
+- Made the empty startup analysis constructor visible within runtime-gba-session.
+- Added RuntimeGbaLinkedSessionPreparedExecutionMode::startup_analysis_enabled().
+- Disabled startup analysis for EnabledWithoutStaticPublication and Disabled modes by supplying an empty startup analysis with the audited ROM byte count.
+- Added a mode test proving Enabled keeps startup analysis, while no-static and disabled skip it.
+
+Evidence
+- Before this line of work, no-static startup analysis could consume roughly five seconds of startup time while producing no static publication.
+- A 2 Games in 1 compare-no-static smoke after the change reported startup_analysis_load: 93100ns, all effect-graph startup build stats zero, startup package/import counts zero, and prepared entry lookups/hits/activation_misses still zero.
+- Full workspace verification passed with cargo test --workspace --quiet from dolrus/.
+
+Known remaining issue
+- This does not fix the default prepared-execution 2 Games in 1 visual/hash divergence. The no-static lane still shows hash differences from disabled execution in some compare runs, likely from runtime/direct-safe throughput or timing behavior rather than static publication.
+
+Next
+- Continue from the remaining 2 Games divergence with static publication enabled. Prefer evidence that separates runtime prepared source routing from static block publication correctness before adding more DirectMemory poll-loop behavior.

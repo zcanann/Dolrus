@@ -12,6 +12,7 @@ use crate::{
     RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphSeedAddresses, RuntimeGbaEffectGraphStartupAnalysis,
     RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource,
     runtime_gba_effect_graph_refinement::build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses,
+    runtime_gba_effect_graph_startup_analysis::empty_runtime_gba_effect_graph_startup_analysis,
     runtime_gba_effect_graph_startup_analysis::{
         RuntimeGbaEffectGraphPreparedPublicationImportView, RuntimeGbaEffectGraphPreparedPublicationImports,
         RuntimeGbaEffectGraphStartupPreparedPublicationImports,
@@ -77,6 +78,10 @@ pub enum RuntimeGbaLinkedSessionPreparedExecutionMode {
 }
 
 impl RuntimeGbaLinkedSessionPreparedExecutionMode {
+    pub const fn startup_analysis_enabled(self) -> bool {
+        self.static_publication_enabled()
+    }
+
     pub const fn static_publication_enabled(self) -> bool {
         !matches!(self.static_publication_filter(), RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::None)
     }
@@ -314,6 +319,7 @@ impl RuntimeGbaLinkedSession {
         let rom_load_plan = load_cached_rom_load_plan_from_path(rom_path)?;
         let rom_load_plan_elapsed_nanoseconds = saturating_nanoseconds(rom_load_plan_started_at.elapsed());
         let startup_rom_load_plan = Arc::clone(&rom_load_plan);
+        let startup_analysis_enabled = prepared_execution_mode.startup_analysis_enabled();
         let (linked_session_result, startup_effect_graph_analysis_result) = rayon::join(
             || {
                 let machine_construction_started_at = Instant::now();
@@ -327,7 +333,13 @@ impl RuntimeGbaLinkedSession {
             },
             || {
                 let startup_analysis_load_started_at = Instant::now();
-                let startup_analysis_result = load_cached_rom_startup_effect_graph_analysis_for_load_plan(&startup_rom_load_plan);
+                let startup_analysis_result = if startup_analysis_enabled {
+                    load_cached_rom_startup_effect_graph_analysis_for_load_plan(&startup_rom_load_plan)
+                } else {
+                    Ok(Arc::new(empty_runtime_gba_effect_graph_startup_analysis(
+                        startup_rom_load_plan.visible_rom_bytes().len(),
+                    )))
+                };
                 (startup_analysis_result, saturating_nanoseconds(startup_analysis_load_started_at.elapsed()))
             },
         );
@@ -1586,6 +1598,13 @@ mod tests {
             RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithStaticBlockMemoryEntriesOnly.live_startup_static_publication_filter(4),
             RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::BlockMemoryEntriesOnly
         );
+    }
+
+    #[test]
+    fn no_static_prepared_mode_skips_startup_analysis() {
+        assert!(RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled.startup_analysis_enabled());
+        assert!(!RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithoutStaticPublication.startup_analysis_enabled());
+        assert!(!RuntimeGbaLinkedSessionPreparedExecutionMode::Disabled.startup_analysis_enabled());
     }
 
     #[test]

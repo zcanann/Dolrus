@@ -454,7 +454,7 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     }
 }
 
-fn empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count: usize) -> RuntimeGbaEffectGraphStartupAnalysis {
+pub(crate) fn empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count: usize) -> RuntimeGbaEffectGraphStartupAnalysis {
     let arm_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(EffectGraphSummaryBundle::new(
         GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION,
         Vec::new(),
