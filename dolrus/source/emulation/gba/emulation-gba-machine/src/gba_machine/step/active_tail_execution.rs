@@ -181,6 +181,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             let run_requires_runtime_flush_after_read = runtime_safe_tail_run_step.requires_runtime_flush_after_read();
             let run_requires_post_instruction_dma_service = runtime_safe_tail_run_step.requires_post_instruction_dma_service();
             let mut run_next_tail_cursor = runtime_safe_tail_run_step.into_next_tail_cursor();
+            if pending_prepared_instruction_source.is_none() && has_static_prepared_entries && direct_safe_executable_span_is_active {
+                pending_prepared_instruction_source =
+                    prepared_static_direct_memory_poll_tail_source_after_direct_safe_active_tail_run(machine, run_next_tail_cursor.as_ref());
+            }
             pending_prepared_instruction_source =
                 prepared_static_instruction_execution_source_after_active_tail_run(pending_prepared_instruction_source, run_next_tail_cursor.as_ref());
             arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
@@ -459,6 +463,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             active_executable_span_candidate.clear();
             next_tail_cursor = None;
         }
+        if pending_prepared_instruction_source.is_none() && has_static_prepared_entries && runtime_safe_tail_step_used_direct_safe_memory_plan {
+            pending_prepared_instruction_source =
+                prepared_static_direct_memory_poll_tail_source_after_direct_safe_active_tail_run(machine, next_tail_cursor.as_ref());
+        }
 
         let consumed_instruction_cycle_count = instruction_step.cycle_count().min(*available_cycles);
         batched_active_cycle_count = batched_active_cycle_count
@@ -535,9 +543,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         }
 
         if instruction_requires_runtime_flush_after_read {
-            return next_active_block_tail_execution_source_from_carried_cursor(
+            return next_active_block_tail_execution_source_from_carried_cursor_or_pending(
                 machine,
                 next_tail_cursor,
+                pending_prepared_instruction_source.take(),
                 machine_step_outcome,
                 arm7tdmi_step_summary,
                 runtime_boundary_accumulator,
@@ -602,7 +611,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         return next_active_block_tail_execution_source_after_flushing_active_cycles(
             machine,
             next_tail_cursor,
-            None,
+            pending_prepared_instruction_source.take(),
             machine_step_outcome,
             arm7tdmi_step_summary,
             runtime_boundary_accumulator,
@@ -806,6 +815,22 @@ fn prepared_static_instruction_execution_source_after_active_tail_run(
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     let prepared_instruction_source = prepared_instruction_source?;
     let next_tail_cursor = next_tail_cursor?;
+    prepared_static_instruction_execution_source_matches_active_tail_cursor(prepared_instruction_source, next_tail_cursor)
+        .then_some(prepared_instruction_source)
+}
+
+pub(super) fn prepared_static_direct_memory_poll_tail_source_after_direct_safe_active_tail_run(
+    machine: &mut GbaMachine,
+    next_tail_cursor: Option<&GbaMachineArm7tdmiActiveBlockTailCursor>,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    let next_tail_cursor = next_tail_cursor?;
+    let poll_tail_source = prepared_static_direct_memory_poll_tail_source_for_execution_address(
+        machine,
+        next_tail_cursor.instruction_address(),
+        next_tail_cursor.execution_mode(),
+    )?;
+    let prepared_instruction_source =
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source).after_current_execution_guard();
     prepared_static_instruction_execution_source_matches_active_tail_cursor(prepared_instruction_source, next_tail_cursor)
         .then_some(prepared_instruction_source)
 }
@@ -1119,27 +1144,6 @@ fn flush_active_tail_cycles_and_runtime_window(
         machine_step_outcome,
         arm7tdmi_step_summary,
         runtime_boundary_accumulator,
-        step_collection,
-    )
-}
-
-fn next_active_block_tail_execution_source_from_carried_cursor(
-    machine: &mut GbaMachine,
-    active_block_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    machine_step_outcome: &mut GbaMachineStepOutcome,
-    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
-    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
-    instruction_runtime_window: &mut GbaMachineInstructionRuntimeWindow<'_>,
-    step_collection: GbaMachineStepCollection,
-) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
-    next_active_block_tail_execution_source_from_carried_cursor_or_pending(
-        machine,
-        active_block_tail_cursor,
-        None,
-        machine_step_outcome,
-        arm7tdmi_step_summary,
-        runtime_boundary_accumulator,
-        instruction_runtime_window,
         step_collection,
     )
 }

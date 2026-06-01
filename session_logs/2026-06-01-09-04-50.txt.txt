@@ -1,0 +1,35 @@
+Dolrus session log - 2026-06-01 09:04:50
+
+Goal:
+- Continue prepared-execution work toward analyzed ARM blocks and long-term faster-than-line-by-line execution.
+- Focus on the hot 2 Games in 1 DirectMemory/direct-safe fallback pocket without reopening the previous broad guard-elision failure.
+
+Context read:
+- README.md, docs/architecture/dependency-rules.md, latest session logs, current git history, and hot direct-safe audit captures from the previous lane.
+- Current hot gap remains centered on Thumb PCs 087FF254/087FF26C plus Thumb block-transfer PCs 087FFA9A/087FFAA8.
+
+Changes:
+- Added a narrow active-tail handoff for DirectMemory poll tails after a direct-safe head run carries execution to the prepared head's compare/terminal tail.
+- The handoff is proof-carrying: it is only built from the next active-tail cursor after direct-safe execution, then validated with the existing active-tail cursor matcher before being used as a pending prepared source.
+- Removed the now-unused carried-cursor wrapper and routed the runtime-flush single-step path through the pending-source-aware helper.
+- Added a unit test for carrying an unsuppressed DirectMemory poll tail from a direct-safe active-tail successor without globally accepting arbitrary tail PCs.
+
+Important finding:
+- A broader experiment that let all missing unsuppressed tail entries recover DirectMemory poll-tail sources caused the 2 Games in 1 canary to fall into a solid-color visual failure. That path was discarded. Tail recovery must stay tied to an active-tail/direct-safe predecessor proof or an existing suppression/trusted-exit proof.
+- The final safe change is correctness/enabling work rather than a large measured perf win; the hot 087FF254/087FF26C direct-safe counts remain mostly unchanged.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run --lib
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll --lib
+- cargo test --workspace --quiet
+- 2 Games in 1, 4-GBA 20s prepared-vs-disabled compare with performance counters:
+  - prepared status: VisibleProgress
+  - disabled status: VisibleProgress
+  - status_match=true
+  - hash_match=true
+  - final hash: 0x9E06B125A2607B6D
+
+Next recommended work:
+- The remaining DirectMemory gap probably needs a real route-owned prepared head/tail fusion or a narrower active-tail source token that avoids the runtime-read flush path, not more global lookup widening.
+- Keep avoiding broad BlockMemory first-entry guard elision; that family already produced the white/green visual failures.

@@ -5508,6 +5508,64 @@ fn prepared_direct_memory_poll_compare_tail_uses_head_backend_after_scalar_suppr
 }
 
 #[test]
+fn active_tail_direct_safe_run_can_carry_unsuppressed_direct_memory_poll_tail() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const COMPARE_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 3).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 2, 0),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 4),
+                0xD1FC,
+                u64::from(ENTRY_ADDRESS + 10),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    machine.clear_active_arm7tdmi_block_cursor();
+    let compare_tail_cursor = machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, COMPARE_ADDRESS)
+        .unwrap()
+        .expect("expected active compare-tail cursor");
+
+    let instruction_source = super::active_tail_execution::prepared_static_direct_memory_poll_tail_source_after_direct_safe_active_tail_run(
+        &mut machine,
+        Some(&compare_tail_cursor),
+    )
+    .expect("expected direct-safe head run to carry the prepared direct-memory poll tail");
+    let (GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(tail_source)
+    | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTailAfterCurrentExecutionGuard(tail_source)) = instruction_source
+    else {
+        panic!("expected prepared direct-memory poll tail source");
+    };
+    assert_eq!(tail_source.instruction_address(), COMPARE_ADDRESS);
+    assert_eq!(tail_source.execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(
+        machine
+            .arm7tdmi_cached_prepared_static_source
+            .instruction_address(),
+        ENTRY_ADDRESS,
+        "poll-tail lookup should cache the recovered direct-memory head source"
+    );
+}
+
+#[test]
 fn prepared_direct_memory_poll_tail_carries_suppressed_head_successor_on_taken_branch() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const COMPARE_ADDRESS: u32 = ENTRY_ADDRESS + 2;
