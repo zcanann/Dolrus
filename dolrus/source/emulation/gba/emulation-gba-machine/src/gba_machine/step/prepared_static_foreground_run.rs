@@ -583,9 +583,11 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         fall_through_scalar_for_unprofitable_prepared_static_scalar_run(machine, &mut *state.current_instruction_source, prepared_static_source, entry_member);
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }
-    if prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, *state.available_cycles).is_none() {
+    let Some(prepared_static_base_min_cycle_budget) =
+        prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, *state.available_cycles)
+    else {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
-    }
+    };
     let mut prepared_static_span_payload_handle_for_run = None;
     if prepared_static_source.can_extend_span() && entry_member.foreground_entry_route() == GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan
     {
@@ -616,8 +618,13 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     );
     #[cfg(not(test))]
     let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(prepared_static_cycle_budget);
-    let prepared_static_min_cycle_budget =
-        prepared_static_refreshed_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, prepared_static_cycle_budget)?;
+    let prepared_static_min_cycle_budget = if prepared_static_min_cycle_budget_needs_refreshed_check(entry_member) {
+        prepared_static_refreshed_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, prepared_static_cycle_budget)?
+    } else if prepared_static_cycle_budget < prepared_static_base_min_cycle_budget {
+        None
+    } else {
+        Some(prepared_static_base_min_cycle_budget)
+    };
     let prepared_run_step = if prepared_static_min_cycle_budget.is_some()
         && let Some(execution_block_run_contract) =
             GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard_with_span_payload_probe(
