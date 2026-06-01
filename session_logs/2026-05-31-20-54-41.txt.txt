@@ -1,0 +1,28 @@
+Session focus:
+- Continued prepared execution cleanup after the no-allocation bulk-copy checkpoints.
+- Targeted the successful prepared Thumb single-register copy-loop fast body, where a validated direct-safe bulk copy surface still carried stale "maybe decline" plumbing and reclassified the last source word.
+
+Changes:
+- Renamed the no-allocation bulk copy executor from try_copy_direct_safe_bulk_value_without_allocation to copy_direct_safe_bulk_value_without_allocation and changed it to return Result<()>.
+- Removed the prepared copy-loop backend's now-dead false branch after a direct-safe bulk copy surface has already been proven.
+- Added GbaMemoryMap::load_direct_safe_bulk_copy_last_word so the prepared backend reads the final loaded register value from the already-proven bulk-copy source surface instead of reopening a direct-safe word-load surface by address.
+- Updated memory-map routing tests to assert last-word recovery for same-RAM, cross-RAM, and ROM-backed direct-safe bulk copy surfaces.
+
+Validation:
+- cargo test -p emulation-gba-memory direct_safe_bulk_copy --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib
+- cargo test --workspace --quiet (redirected to temp file for a clean tail, exit 0)
+- 2 Games in 1 frame-240 prepared compare smoke:
+  - status_match=true
+  - hash_match=true
+  - prepared_status=VisibleProgress
+  - disabled_status=VisibleProgress
+  - prepared_final_hash=0x9E06B125A2607B6D
+  - disabled_final_hash=0x9E06B125A2607B6D
+  - prepared_payload_runs=268052
+  - prepared_average_payload_bytes_per_run=22.88
+  - prepared_static_span_average=19.56 instructions/span
+
+Next useful work:
+- Re-profile after the three bulk-copy backend simplifications and inspect whether the copy-loop body is still hot or whether direct_safe_memory_plan_missing / runtime boundary service now dominates the next slice.
+- Remaining direct_safe_memory_plan_missing is mostly ARM halfword signed data transfer on unaligned EWRAM; treat it as a fence/correctness-classification question before trying to make it direct-safe.

@@ -1130,12 +1130,12 @@ impl GbaMemoryMap {
             })
     }
 
-    pub fn try_copy_direct_safe_bulk_value_without_allocation(
+    pub fn copy_direct_safe_bulk_value_without_allocation(
         &mut self,
         surface: GbaMemoryMapDirectSafeBulkCopySurface,
         access_width: Arm7tdmiMemoryAccessWidth,
         transfer_count: u32,
-    ) -> Result<bool, DolrusError> {
+    ) -> Result<(), DolrusError> {
         let transfer_byte_count =
             transfer_byte_count(access_width, transfer_count).ok_or_else(|| DolrusError::new("GBA memory map direct-safe bulk copy byte count overflowed"))?;
         let byte_count =
@@ -1151,7 +1151,7 @@ impl GbaMemoryMap {
             ) => {
                 self.ewram_mut()?
                     .copy_local_bytes_within(source_local_address, destination_local_address, byte_count)?;
-                Ok(true)
+                Ok(())
             }
             (
                 GbaMemoryMapDirectSafeBulkCopySourceSurface::Iwram {
@@ -1163,7 +1163,7 @@ impl GbaMemoryMap {
             ) => {
                 self.iwram_mut()?
                     .copy_local_bytes_within(source_local_address, destination_local_address, byte_count)?;
-                Ok(true)
+                Ok(())
             }
             (
                 GbaMemoryMapDirectSafeBulkCopySourceSurface::Ewram {
@@ -1182,7 +1182,7 @@ impl GbaMemoryMap {
                     destination_local_address,
                     byte_count,
                 )?;
-                Ok(true)
+                Ok(())
             }
             (
                 GbaMemoryMapDirectSafeBulkCopySourceSurface::Iwram {
@@ -1201,7 +1201,7 @@ impl GbaMemoryMap {
                     destination_local_address,
                     byte_count,
                 )?;
-                Ok(true)
+                Ok(())
             }
             (
                 GbaMemoryMapDirectSafeBulkCopySourceSurface::Rom { cartridge_local_address },
@@ -1216,7 +1216,7 @@ impl GbaMemoryMap {
                     destination_local_address,
                     byte_count,
                 )?;
-                Ok(true)
+                Ok(())
             }
             (
                 GbaMemoryMapDirectSafeBulkCopySourceSurface::Rom { cartridge_local_address },
@@ -1231,7 +1231,38 @@ impl GbaMemoryMap {
                     destination_local_address,
                     byte_count,
                 )?;
-                Ok(true)
+                Ok(())
+            }
+        }
+    }
+
+    pub fn load_direct_safe_bulk_copy_last_word(
+        &self,
+        surface: GbaMemoryMapDirectSafeBulkCopySurface,
+        transfer_byte_count: u32,
+    ) -> Result<u32, DolrusError> {
+        let last_word_offset = transfer_byte_count
+            .checked_sub(4)
+            .ok_or_else(|| DolrusError::new("GBA memory map direct-safe bulk copy last word requires at least one word"))?;
+        match surface.source() {
+            GbaMemoryMapDirectSafeBulkCopySourceSurface::Ewram { local_address } => self
+                .ewram()?
+                .read_local_word_aligned(local_address.wrapping_add(last_word_offset)),
+            GbaMemoryMapDirectSafeBulkCopySourceSurface::Iwram { local_address } => self
+                .iwram()?
+                .read_local_word_aligned(local_address.wrapping_add(last_word_offset)),
+            GbaMemoryMapDirectSafeBulkCopySourceSurface::Rom { cartridge_local_address } => {
+                let last_word_local_address = cartridge_local_address.wrapping_add(last_word_offset);
+                let last_word_bytes = self
+                    .cartridge()?
+                    .read_common_case_rom_bytes(last_word_local_address, 4)
+                    .ok_or_else(|| DolrusError::new("GBA memory map direct-safe bulk copy ROM source is no longer common-case visible ROM"))?;
+                Ok(u32::from_le_bytes([
+                    last_word_bytes[0],
+                    last_word_bytes[1],
+                    last_word_bytes[2],
+                    last_word_bytes[3],
+                ]))
             }
         }
     }

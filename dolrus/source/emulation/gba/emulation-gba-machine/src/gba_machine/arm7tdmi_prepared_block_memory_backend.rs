@@ -1235,45 +1235,33 @@ impl GbaMachine {
                     }
 
                     if body_fits_budget {
-                        let last_source_address = source_address.wrapping_add(transfer_byte_count).wrapping_sub(4);
-                        if let Some(last_load_surface) = self
+                        let last_loaded_value = self
                             .memory_map
-                            .direct_safe_word_load_surface(last_source_address)?
-                        {
-                            let last_loaded_value = self.memory_map.load_direct_safe_word(last_load_surface)?;
-                            if self
-                                .memory_map
-                                .try_copy_direct_safe_bulk_value_without_allocation(
-                                    bulk_copy_surface,
-                                    Arm7tdmiMemoryAccessWidth::Word,
-                                    transfer_word_count_u32,
-                                )?
-                            {
-                                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write_range(destination_address, transfer_byte_count);
-                                let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
-                                working_register_file.write_register(usize::from(data_register_index), last_loaded_value)?;
-                                source_address = source_address.wrapping_add(transfer_byte_count);
-                                working_register_file.write_register(usize::from(source_base_register_index), source_address)?;
-                                destination_address = destination_address.wrapping_add(transfer_byte_count);
-                                working_register_file.write_register(usize::from(destination_base_register_index), destination_address)?;
-                                advance_program_counter_for_sequential_execution_count(
-                                    &mut *working_register_file,
-                                    run_contract.execution_mode(),
-                                    u32::from(pair_op_count),
-                                )?;
-                                total_cycle_count = bulk_total_cycle_count;
-                                game_pak_prefetch_state = bulk_game_pak_prefetch_state;
-                                last_prepared_body_instruction_address = Some(last_body_instruction_address);
-                                executed_instruction_count = executed_instruction_count.saturating_add(u32::from(pair_op_count));
-                                executed_pair_count = executed_pair_count.saturating_add(u32::from(transfer_word_count));
-                                pending_same_entry_terminal_branch_exit = None;
-                                true
-                            } else {
-                                false
-                            }
-                        } else {
-                            false
-                        }
+                            .load_direct_safe_bulk_copy_last_word(bulk_copy_surface, transfer_byte_count)?;
+                        self.memory_map.copy_direct_safe_bulk_value_without_allocation(
+                            bulk_copy_surface,
+                            Arm7tdmiMemoryAccessWidth::Word,
+                            transfer_word_count_u32,
+                        )?;
+                        self.invalidate_arm7tdmi_decode_cache_for_work_ram_write_range(destination_address, transfer_byte_count);
+                        let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
+                        working_register_file.write_register(usize::from(data_register_index), last_loaded_value)?;
+                        source_address = source_address.wrapping_add(transfer_byte_count);
+                        working_register_file.write_register(usize::from(source_base_register_index), source_address)?;
+                        destination_address = destination_address.wrapping_add(transfer_byte_count);
+                        working_register_file.write_register(usize::from(destination_base_register_index), destination_address)?;
+                        advance_program_counter_for_sequential_execution_count(
+                            &mut *working_register_file,
+                            run_contract.execution_mode(),
+                            u32::from(pair_op_count),
+                        )?;
+                        total_cycle_count = bulk_total_cycle_count;
+                        game_pak_prefetch_state = bulk_game_pak_prefetch_state;
+                        last_prepared_body_instruction_address = Some(last_body_instruction_address);
+                        executed_instruction_count = executed_instruction_count.saturating_add(u32::from(pair_op_count));
+                        executed_pair_count = executed_pair_count.saturating_add(u32::from(transfer_word_count));
+                        pending_same_entry_terminal_branch_exit = None;
+                        true
                     } else {
                         false
                     }
