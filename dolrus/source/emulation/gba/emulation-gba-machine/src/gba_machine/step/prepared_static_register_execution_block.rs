@@ -288,9 +288,25 @@ impl GbaMachine {
     }
 }
 
+#[cfg(test)]
 pub(super) fn execute_prepared_static_register_execution_block_run_after_entry_source_guard(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    execute_prepared_static_register_execution_block_run(machine, run_contract, false)
+}
+
+pub(super) fn execute_prepared_static_register_execution_block_run_after_trusted_entry_source_guard(
+    machine: &mut GbaMachine,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    execute_prepared_static_register_execution_block_run(machine, run_contract, true)
+}
+
+fn execute_prepared_static_register_execution_block_run(
+    machine: &mut GbaMachine,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract,
+    trust_first_entry_source: bool,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
     let mut entry_index = 0_u16;
@@ -298,7 +314,7 @@ pub(super) fn execute_prepared_static_register_execution_block_run_after_entry_s
         let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
             break;
         };
-        if !entry_run.matches_current_execution_source(machine)? {
+        if !(trust_first_entry_source && entry_index == 0) && !entry_run.matches_current_execution_source(machine)? {
             if !run_facts.has_executed() {
                 return Ok(None);
             }

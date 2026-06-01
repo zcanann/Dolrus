@@ -25,7 +25,7 @@ use super::prepared_static_direct_memory_execution_block::{
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 use super::prepared_static_register_execution_block::{
-    GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract, execute_prepared_static_register_execution_block_run_after_entry_source_guard,
+    GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract, execute_prepared_static_register_execution_block_run_after_trusted_entry_source_guard,
 };
 use super::prepared_static_span_execution::{
     execute_prepared_static_execution_block_span_run_after_entry_source_guard,
@@ -398,7 +398,7 @@ fn execute_prepared_static_register_or_span_foreground_run_after_entry_source_gu
         ) else {
             return Ok(None);
         };
-        return execute_prepared_static_register_execution_block_run_after_entry_source_guard(machine, &register_run_contract);
+        return execute_prepared_static_register_execution_block_run_after_trusted_entry_source_guard(machine, &register_run_contract);
     }
 
     execute_prepared_static_span_run_contract_if_runnable_after_entry_source_guard(

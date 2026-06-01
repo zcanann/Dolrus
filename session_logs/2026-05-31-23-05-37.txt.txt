@@ -1,0 +1,29 @@
+Session: 2026-05-31 23:05:37
+
+Context:
+- Continued after `ee7ccb1e Bypass foreground register span redispatch`.
+- Stayed on successful prepared-hit wrapper removal in the default foreground path.
+
+Change:
+- Added a trusted register execution-block run helper that skips the first entry PC/mode revalidation after foreground source admission.
+- Kept the original non-trusted register helper for test/direct contract callers.
+- Routed foreground `RegisterOrSpan` register payload execution through the trusted helper.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_register_entry_source --lib`
+- `cargo test -p emulation-gba-machine prepared_static_span_run --lib`
+- `cargo check -p emulation-gba-machine`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\20260601-trusted-register-entry-foreground-frames" --allow-visual-failures --json-out "..\captures\20260601-trusted-register-entry-foreground.json"`
+  - Result: prepared and disabled both VisibleProgress.
+  - Result: status_match=true, hash_match=true.
+  - Result: prepared_final_hash=disabled_final_hash=0x9E06B125A2607B6D.
+- `cargo test --workspace`
+
+Notes:
+- Scratch canary output was removed.
+- Existing unrelated untracked captures, profile.txt, and runtime failure logs were left untouched.
+- The hot direct-safe compression gap remains visible at `thumb:087FFAA8` and `thumb:087FFA9A`.
+
+Next:
+- Look at trusted span/register continuation and direct-safe fallback classification.
+- Prefer carrying already-proven successor/source facts over adding new tiny prepared import sidecars.
