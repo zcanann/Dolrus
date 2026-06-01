@@ -27,8 +27,9 @@ use emulation_gba_timers::GbaTimerId;
 
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG, GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason,
-    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason,
-    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason,
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason, GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason,
+    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason,
     GbaMachineArm7tdmiPreparedRuntimeSuppressionSource, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
 };
 
@@ -11298,6 +11299,71 @@ fn active_tail_cursor_inside_decoded_direct_memory_poll_block_carries_poll_tail(
     assert_eq!(tail_source.execution_mode(), ArmExecutionMode::Thumb);
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+}
+
+#[test]
+fn active_tail_direct_memory_poll_tail_reopens_head_execution_block_missing_suppression() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const COMPARE_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 3).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 2, 0),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 4),
+                0xD1FC,
+                u64::from(ENTRY_ADDRESS + 10),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    machine.record_prepared_static_execution_block_missing_until_suppressed(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    assert!(machine.prepared_static_runtime_is_suppressed_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb));
+    machine.clear_active_arm7tdmi_block_cursor();
+    let active_tail_cursor = machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, COMPARE_ADDRESS)
+        .unwrap()
+        .expect("expected active compare-tail cursor");
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_instruction_source = super::prepared_static_instruction_execution_source_for_active_tail_cursor(
+        &mut machine,
+        active_tail_cursor,
+        super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
+    );
+
+    let Some(
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(tail_source)
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTailAfterCurrentExecutionGuard(tail_source),
+    ) = prepared_instruction_source
+    else {
+        panic!("expected execution-block-missing head suppression to reopen for a prepared DirectMemory poll tail");
+    };
+    assert_eq!(tail_source.instruction_address(), COMPARE_ADDRESS);
+    assert_eq!(tail_source.execution_mode(), ArmExecutionMode::Thumb);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+    assert_eq!(
+        counters.prepared_direct_memory_poll_tail_lookup_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadRuntimeSuppressed.index()],
+        0
+    );
 }
 
 #[test]

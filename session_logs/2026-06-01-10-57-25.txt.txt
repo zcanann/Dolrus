@@ -1,0 +1,42 @@
+Session: 2026-06-01 10:57:25
+
+Focus:
+- Continued prepared ARM/Thumb execution work around 2 Games in 1 active-tail DirectMemory poll-tail misses.
+- Kept the long-term prepared-block direction: classify the remaining tail misses precisely, avoid broad runtime reopening, and update the prepared-execution plan with the new evidence.
+
+Changes:
+- Added DirectMemory poll-tail lookup miss reason counters to ARM7TDMI performance diagnostics.
+  - Reasons distinguish non-Thumb, compare-head underflow/suppression/source/kind/payload failures, and terminal-head underflow/suppression/source/kind/payload failures.
+  - Headless boot-smoke now reports `arm7tdmi_prepared_direct_memory_poll_tail_lookup_miss_reasons=[...]`.
+  - Recording is scoped to active-tail lookups that already record a prepared miss, avoiding broad foreground counter noise.
+- Changed poll-tail lookup diagnostics to record both compare-tail and terminal-tail miss reasons for a failed active-tail lookup.
+  - This showed the hot `thumb:087FF256` and `thumb:087FF26E` misses are both head-source-missing cases, not unsupported DirectMemory payloads.
+- Allowed DirectMemory poll-tail lookup to reopen head suppression caused by `ExecutionBlockMissing`.
+  - This reason is stale lookup bookkeeping for these poll-tail recoveries, not a backend safety verdict.
+  - Added a regression proving an execution-block-missing-suppressed DirectMemory poll head can still produce a compare-tail prepared source without recording a runtime-suppressed miss.
+- Packed adjacent diagnostic counters to keep `GbaMachine` under the stack-size guard:
+  - prepared static lookup miss source counts now use `u8`.
+  - prepared runtime suppression reason counts now use `u16`.
+- Updated `docs/architecture/plans/prepared-execution.md`:
+  - The remaining 087FF256/087FF26E misses are now documented as startup/refinement handoff debt unless fresh evidence shows they grow in steady state.
+  - Completed baseline now includes the DirectMemory poll-tail miss-reason diagnostics and `ExecutionBlockMissing` reopen policy.
+
+2 Games result:
+- 5s prepared-vs-disabled compare still reaches VisibleProgress for both lanes but remains hash-mismatched.
+- The new poll-tail reasons showed:
+  - `arm7tdmi_prepared_lookup_miss_sources=[active_tail_indexed=98,address_mode=22,current_source_replay=16]`
+  - `arm7tdmi_prepared_direct_memory_poll_tail_lookup_miss_reasons=[compare_head_source_missing=98,terminal_head_source_missing=98]`
+- A 10s prepared-only run showed the same 98 active-tail poll-tail misses, so these misses plateau after refinement publication rather than growing with the hot steady-state loop.
+- Prepared instruction share rose with the longer run, but prepared payload bytes remain zero in this lane. The next meaningful work is still making successful prepared hits larger/cheaper and pushing direct-safe/active-tail bodies into real prepared blocks, not more poll-tail sidecars.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine active_tail_direct_memory_poll_tail_reopens_head_execution_block_missing_suppression --lib
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario tap-a-start-combo --duration-seconds 5 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --allow-visual-failures --json-out "..\captures\linked-stepper-2games-dual-poll-tail-miss-reasons-frame240.json"
+- cargo run -p app-headless -- gba-effect-graph-audit --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --thumb-seed 0x087FF254 --thumb-seed 0x087FF26C --json-out "..\captures\audit-2games-hot-poll-heads-source-missing.json"
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario tap-a-start-combo --duration-seconds 10 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-dual-poll-tail-miss-reasons-10s.json"
+- cargo test --workspace --quiet
+
+Notes:
+- Scratch JSONs from this checkpoint were removed before commit.
+- Existing untracked captures/profile/runtime failure files were left untouched.

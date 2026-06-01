@@ -9,6 +9,7 @@ use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedStaticR
 
 use super::prepared_static_direct_memory_execution_block::{
     GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource, prepared_static_direct_memory_poll_tail_source_for_execution_address,
+    prepared_static_direct_memory_poll_tail_source_for_execution_address_with_miss_reasons,
 };
 use super::*;
 
@@ -560,7 +561,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
     let instruction_address = active_block_tail_cursor.instruction_address();
     let execution_mode = active_block_tail_cursor.execution_mode();
 
-    if let Some(prepared_source) = prepared_static_direct_memory_poll_tail_source_for_active_tail_cursor(machine, &active_block_tail_cursor) {
+    if let Some(prepared_source) = prepared_static_direct_memory_poll_tail_source_for_active_tail_cursor(machine, &active_block_tail_cursor, lookup_recording) {
         record_prepared_static_lookup_hit_for_diagnostics(
             machine,
             lookup_recording,
@@ -614,15 +615,32 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
 fn prepared_static_direct_memory_poll_tail_source_for_active_tail_cursor(
     machine: &mut GbaMachine,
     active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
+    lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Thumb || active_block_tail_cursor.execution_block_handle().is_dummy() {
         return None;
     }
-    let poll_tail_source = prepared_static_direct_memory_poll_tail_source_for_execution_address(
-        machine,
-        active_block_tail_cursor.instruction_address(),
-        active_block_tail_cursor.execution_mode(),
-    )?;
+    let (poll_tail_source, compare_tail_miss_reason, terminal_tail_miss_reason) =
+        prepared_static_direct_memory_poll_tail_source_for_execution_address_with_miss_reasons(
+            machine,
+            active_block_tail_cursor.instruction_address(),
+            active_block_tail_cursor.execution_mode(),
+        );
+    let Some(poll_tail_source) = poll_tail_source else {
+        if lookup_recording.records_miss()
+            && let Some(compare_tail_miss_reason) = compare_tail_miss_reason
+        {
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_direct_memory_poll_tail_lookup_miss_reason(compare_tail_miss_reason);
+            if let Some(terminal_tail_miss_reason) = terminal_tail_miss_reason {
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_prepared_direct_memory_poll_tail_lookup_miss_reason(terminal_tail_miss_reason);
+            }
+        }
+        return None;
+    };
     let prepared_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source);
     prepared_static_instruction_execution_source_matches_active_tail_cursor(prepared_source, active_block_tail_cursor).then_some(prepared_source)
 }

@@ -24,6 +24,7 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_COUNT
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_COUNT: usize = 6;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_POLL_TAIL_LOOKUP_MISS_REASON_COUNT: usize = 13;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT: usize = 9;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG: u32 = 0x8000_0000;
@@ -161,6 +162,23 @@ pub enum GbaMachineArm7tdmiPreparedStaticLookupMissSource {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason {
+    NonThumb,
+    CompareHeadAddressUnderflow,
+    CompareHeadRuntimeSuppressed,
+    CompareHeadSourceMissing,
+    CompareHeadEntryNotDirectMemory,
+    CompareExecutionPayloadMissing,
+    CompareExecutionPayloadUnsupported,
+    TerminalHeadAddressUnderflow,
+    TerminalHeadRuntimeSuppressed,
+    TerminalHeadSourceMissing,
+    TerminalHeadEntryNotDirectMemory,
+    TerminalExecutionPayloadMissing,
+    TerminalExecutionPayloadUnsupported,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
     Unknown,
     EmptyRun,
@@ -171,6 +189,60 @@ pub enum GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
     UnsupportedInstruction,
     RuntimeBoundaryFlush,
     ExecutionBlockMissing,
+}
+
+impl GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_POLL_TAIL_LOOKUP_MISS_REASON_COUNT] = [
+        Self::NonThumb,
+        Self::CompareHeadAddressUnderflow,
+        Self::CompareHeadRuntimeSuppressed,
+        Self::CompareHeadSourceMissing,
+        Self::CompareHeadEntryNotDirectMemory,
+        Self::CompareExecutionPayloadMissing,
+        Self::CompareExecutionPayloadUnsupported,
+        Self::TerminalHeadAddressUnderflow,
+        Self::TerminalHeadRuntimeSuppressed,
+        Self::TerminalHeadSourceMissing,
+        Self::TerminalHeadEntryNotDirectMemory,
+        Self::TerminalExecutionPayloadMissing,
+        Self::TerminalExecutionPayloadUnsupported,
+    ];
+
+    pub(crate) const fn index(self) -> usize {
+        match self {
+            Self::NonThumb => 0,
+            Self::CompareHeadAddressUnderflow => 1,
+            Self::CompareHeadRuntimeSuppressed => 2,
+            Self::CompareHeadSourceMissing => 3,
+            Self::CompareHeadEntryNotDirectMemory => 4,
+            Self::CompareExecutionPayloadMissing => 5,
+            Self::CompareExecutionPayloadUnsupported => 6,
+            Self::TerminalHeadAddressUnderflow => 7,
+            Self::TerminalHeadRuntimeSuppressed => 8,
+            Self::TerminalHeadSourceMissing => 9,
+            Self::TerminalHeadEntryNotDirectMemory => 10,
+            Self::TerminalExecutionPayloadMissing => 11,
+            Self::TerminalExecutionPayloadUnsupported => 12,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::NonThumb => "non_thumb",
+            Self::CompareHeadAddressUnderflow => "compare_head_address_underflow",
+            Self::CompareHeadRuntimeSuppressed => "compare_head_runtime_suppressed",
+            Self::CompareHeadSourceMissing => "compare_head_source_missing",
+            Self::CompareHeadEntryNotDirectMemory => "compare_head_entry_not_direct_memory",
+            Self::CompareExecutionPayloadMissing => "compare_execution_payload_missing",
+            Self::CompareExecutionPayloadUnsupported => "compare_execution_payload_unsupported",
+            Self::TerminalHeadAddressUnderflow => "terminal_head_address_underflow",
+            Self::TerminalHeadRuntimeSuppressed => "terminal_head_runtime_suppressed",
+            Self::TerminalHeadSourceMissing => "terminal_head_source_missing",
+            Self::TerminalHeadEntryNotDirectMemory => "terminal_head_entry_not_direct_memory",
+            Self::TerminalExecutionPayloadMissing => "terminal_execution_payload_missing",
+            Self::TerminalExecutionPayloadUnsupported => "terminal_execution_payload_unsupported",
+        }
+    }
 }
 
 impl GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
@@ -459,6 +531,23 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_LABELS: [&str;
     GbaMachineArm7tdmiPreparedStaticLookupMissSource::AfterInstruction.label(),
     GbaMachineArm7tdmiPreparedStaticLookupMissSource::ActiveTailIndexed.label(),
     GbaMachineArm7tdmiPreparedStaticLookupMissSource::KnownHandle.label(),
+];
+
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_POLL_TAIL_LOOKUP_MISS_REASON_LABELS: [&str;
+    GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_POLL_TAIL_LOOKUP_MISS_REASON_COUNT] = [
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::NonThumb.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadAddressUnderflow.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadRuntimeSuppressed.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadSourceMissing.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadEntryNotDirectMemory.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareExecutionPayloadMissing.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareExecutionPayloadUnsupported.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalHeadAddressUnderflow.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalHeadRuntimeSuppressed.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalHeadSourceMissing.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalHeadEntryNotDirectMemory.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalExecutionPayloadMissing.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalExecutionPayloadUnsupported.label(),
 ];
 
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_LABELS: [&str; GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT] = [
@@ -1781,12 +1870,13 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_entry_hit_count: u64,
     prepared_effect_block_entry_activation_miss_count: u64,
     prepared_effect_block_entry_activation_miss_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT],
-    prepared_static_lookup_miss_source_counts: [u16; GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_COUNT],
+    prepared_static_lookup_miss_source_counts: [u8; GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_COUNT],
+    prepared_direct_memory_poll_tail_lookup_miss_reason_counts: [u16; GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_POLL_TAIL_LOOKUP_MISS_REASON_COUNT],
     prepared_effect_block_entry_activation_miss_reason_pc_addresses: [[u32; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT];
         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT],
     prepared_effect_block_entry_activation_miss_reason_pc_counts: [[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT];
         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT],
-    prepared_effect_block_entry_runtime_suppression_reason_counts: [u32; GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT],
+    prepared_effect_block_entry_runtime_suppression_reason_counts: [u16; GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT],
     prepared_effect_block_entry_execution_count: u64,
     prepared_effect_block_entry_execution_instruction_count: u64,
     prepared_effect_block_entry_execution_max_instruction_count: u64,
@@ -2035,8 +2125,14 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         &self.prepared_effect_block_entry_activation_miss_reason_counts
     }
 
-    pub const fn prepared_static_lookup_miss_source_counts(&self) -> &[u16; GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_COUNT] {
+    pub const fn prepared_static_lookup_miss_source_counts(&self) -> &[u8; GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_COUNT] {
         &self.prepared_static_lookup_miss_source_counts
+    }
+
+    pub const fn prepared_direct_memory_poll_tail_lookup_miss_reason_counts(
+        &self
+    ) -> &[u16; GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_POLL_TAIL_LOOKUP_MISS_REASON_COUNT] {
+        &self.prepared_direct_memory_poll_tail_lookup_miss_reason_counts
     }
 
     pub const fn prepared_effect_block_entry_activation_miss_reason_pc_addresses(
@@ -2055,7 +2151,7 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn prepared_effect_block_entry_runtime_suppression_reason_counts(
         &self
-    ) -> &[u32; GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT] {
+    ) -> &[u16; GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT] {
         &self.prepared_effect_block_entry_runtime_suppression_reason_counts
     }
 
@@ -3086,6 +3182,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         if self.enabled {
             let source = source.index();
             self.prepared_static_lookup_miss_source_counts[source] = self.prepared_static_lookup_miss_source_counts[source].saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_direct_memory_poll_tail_lookup_miss_reason(
+        &mut self,
+        reason: GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason,
+    ) {
+        if self.enabled {
+            let reason = reason.index();
+            self.prepared_direct_memory_poll_tail_lookup_miss_reason_counts[reason] =
+                self.prepared_direct_memory_poll_tail_lookup_miss_reason_counts[reason].saturating_add(1);
         }
     }
 

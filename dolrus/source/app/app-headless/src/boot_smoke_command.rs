@@ -4,16 +4,17 @@ use emulation_common_effect_graph_representations::{EffectGraphExecutableSpanLow
 use emulation_gba_input::GbaKey;
 use emulation_gba_machine::{
     GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT, GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_LABELS,
-    GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_LABELS, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_LABELS,
-    GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_LABELS,
-    GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_LABELS, GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_LABELS,
-    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
-    GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
-    GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason,
-    GbaMachineArm7tdmiRejectedProofRuntimeFlushReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource,
-    GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
-    GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
-    GbaMachineArm7tdmiThumbLoadStoreShape, GbaMachineStepCollection, GbaMachineVisibleFrame,
+    GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_POLL_TAIL_LOOKUP_MISS_REASON_LABELS, GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_LABELS,
+    GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_LABELS, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS,
+    GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_LABELS, GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_LABELS,
+    GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_LABELS, GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason,
+    GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
+    GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceHandlerKind,
+    GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineArm7tdmiThumbBlockDataTransferShape,
+    GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
+    GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
+    GbaMachineStepCollection, GbaMachineVisibleFrame,
 };
 use runtime_gba_session::{
     RuntimeGbaEffectGraphBuildPhaseStats, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample,
@@ -593,6 +594,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_prepared_effect_block_entry_activation_miss_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_activation_miss_reason_pc_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_static_lookup_miss_source_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_direct_memory_poll_tail_lookup_miss_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_runtime_suppression_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_execution_count: u64,
     arm7tdmi_prepared_effect_block_entry_execution_instruction_count: u64,
@@ -1224,11 +1226,15 @@ impl BootSmokeRuntimeDiagnostics {
                 arm7tdmi_performance_counters.prepared_effect_block_entry_activation_miss_reason_pc_addresses(),
                 arm7tdmi_performance_counters.prepared_effect_block_entry_activation_miss_reason_pc_counts(),
             ),
-            arm7tdmi_prepared_static_lookup_miss_source_counts: named_counter_vec_u16(
+            arm7tdmi_prepared_static_lookup_miss_source_counts: named_counter_vec_u8(
                 &GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_LABELS,
                 arm7tdmi_performance_counters.prepared_static_lookup_miss_source_counts(),
             ),
-            arm7tdmi_prepared_effect_block_entry_runtime_suppression_reason_counts: named_counter_vec_u32(
+            arm7tdmi_prepared_direct_memory_poll_tail_lookup_miss_reason_counts: named_counter_vec_u16(
+                &GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_POLL_TAIL_LOOKUP_MISS_REASON_LABELS,
+                arm7tdmi_performance_counters.prepared_direct_memory_poll_tail_lookup_miss_reason_counts(),
+            ),
+            arm7tdmi_prepared_effect_block_entry_runtime_suppression_reason_counts: named_counter_vec_u16(
                 &GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_LABELS,
                 arm7tdmi_performance_counters.prepared_effect_block_entry_runtime_suppression_reason_counts(),
             ),
@@ -1915,9 +1921,9 @@ fn named_counter_vec(
         .collect()
 }
 
-fn named_counter_vec_u32(
+fn named_counter_vec_u16(
     labels: &[&str],
-    counts: &[u32],
+    counts: &[u16],
 ) -> Vec<BootSmokeNamedCounter> {
     labels
         .iter()
@@ -1930,9 +1936,9 @@ fn named_counter_vec_u32(
         .collect()
 }
 
-fn named_counter_vec_u16(
+fn named_counter_vec_u8(
     labels: &[&str],
-    counts: &[u16],
+    counts: &[u8],
 ) -> Vec<BootSmokeNamedCounter> {
     labels
         .iter()
@@ -3655,6 +3661,10 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
         println!(
             "  perf: arm7tdmi_prepared_lookup_miss_sources=[{}]",
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_static_lookup_miss_source_counts, 8,),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_direct_memory_poll_tail_lookup_miss_reasons=[{}]",
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_direct_memory_poll_tail_lookup_miss_reason_counts, 12,),
         );
         println!(
             "  perf: arm7tdmi_prepared_fallback_reason_class_pcs=[{}]",

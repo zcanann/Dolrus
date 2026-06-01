@@ -18,7 +18,9 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
 use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_member,
 };
-use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedRuntimeSuppressionReason;
+use crate::gba_machine_arm7tdmi_performance_counters::{
+    GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason,
+};
 
 use super::prepared_static_execution_block_run_facts::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, record_prepared_static_execution_block_entry_run_facts,
@@ -386,23 +388,41 @@ pub(super) fn prepared_static_direct_memory_poll_tail_source_for_execution_addre
     instruction_address: u32,
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource> {
+    prepared_static_direct_memory_poll_tail_source_for_execution_address_with_miss_reasons(machine, instruction_address, execution_mode).0
+}
+
+pub(super) fn prepared_static_direct_memory_poll_tail_source_for_execution_address_with_miss_reasons(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+) -> (
+    Option<GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource>,
+    Option<GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason>,
+    Option<GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason>,
+) {
     if execution_mode != emulation_arm_core::ArmExecutionMode::Thumb {
-        return None;
+        return (None, Some(GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::NonThumb), None);
     }
-    prepared_static_direct_memory_poll_tail_source_for_head_delta(
+    let compare_tail_miss_reason = match prepared_static_direct_memory_poll_tail_source_for_head_delta(
         machine,
         instruction_address,
         2,
         GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail,
-    )
-    .or_else(|| {
-        prepared_static_direct_memory_poll_tail_source_for_head_delta(
-            machine,
-            instruction_address,
-            4,
-            GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail,
-        )
-    })
+    ) {
+        Ok(compare_tail_source) => return (Some(compare_tail_source), None, None),
+        Err(compare_tail_miss_reason) => compare_tail_miss_reason,
+    };
+    let terminal_tail_miss_reason = match prepared_static_direct_memory_poll_tail_source_for_head_delta(
+        machine,
+        instruction_address,
+        4,
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail,
+    ) {
+        Ok(terminal_tail_source) => return (Some(terminal_tail_source), None, None),
+        Err(terminal_tail_miss_reason) => terminal_tail_miss_reason,
+    };
+
+    (None, Some(compare_tail_miss_reason), Some(terminal_tail_miss_reason))
 }
 
 fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
@@ -410,12 +430,14 @@ fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
     instruction_address: u32,
     head_delta: u32,
     start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
-) -> Option<GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource> {
-    let head_instruction_address = instruction_address.checked_sub(head_delta)?;
+) -> Result<GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource, GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason> {
+    let head_instruction_address = instruction_address
+        .checked_sub(head_delta)
+        .ok_or_else(|| prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_address_underflow(start))?;
     let head_runtime_suppression =
         machine.prepared_static_runtime_suppression_for_execution_address(head_instruction_address, emulation_arm_core::ArmExecutionMode::Thumb);
     if head_runtime_suppression.is_suppressed() && !prepared_static_direct_memory_poll_tail_can_reopen_head_suppression(head_runtime_suppression) {
-        return None;
+        return Err(prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_runtime_suppressed(start));
     }
     let head_source = cached_prepared_static_direct_memory_poll_tail_head_source(machine, head_instruction_address).or_else(|| {
         let execution_block_handle =
@@ -425,21 +447,31 @@ fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
             emulation_arm_core::ArmExecutionMode::Thumb,
             execution_block_handle,
         )
-    })?;
+    });
+    let Some(head_source) = head_source else {
+        return Err(prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_head_source_missing(start));
+    };
     let entry_member = head_source.entry_member();
     if entry_member.is_dummy() || entry_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
-        return None;
+        return Err(prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_head_entry_not_direct_memory(start));
     }
     let execution_payload_handle = entry_member.prepared_direct_memory_execution_payload_handle();
     if execution_payload_handle.is_dummy() {
-        return None;
+        return Err(prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_execution_payload_missing(
+            start,
+        ));
     }
     let execution_payload = *machine.prepared_static_direct_memory_execution_block_payload_ref_for_handle(execution_payload_handle);
-    if execution_payload.is_dummy() || !execution_payload.supports_thumb_direct_memory_poll_loop() {
-        return None;
+    if execution_payload.is_dummy() {
+        return Err(prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_execution_payload_missing(
+            start,
+        ));
+    }
+    if !execution_payload.supports_thumb_direct_memory_poll_loop() {
+        return Err(prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_execution_payload_unsupported(start));
     }
     *machine.arm7tdmi_cached_prepared_static_source = head_source;
-    Some(GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource::new(
+    Ok(GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource::new(
         head_source,
         execution_payload.entry_contract,
         execution_payload.memory_effect_layout,
@@ -448,6 +480,102 @@ fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
         start,
         instruction_address,
     ))
+}
+
+fn prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_address_underflow(
+    start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart
+) -> GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason {
+    match start {
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadAddressUnderflow
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalHeadAddressUnderflow
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadAddressUnderflow
+        }
+    }
+}
+
+fn prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_runtime_suppressed(
+    start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart
+) -> GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason {
+    match start {
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadRuntimeSuppressed
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalHeadRuntimeSuppressed
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadRuntimeSuppressed
+        }
+    }
+}
+
+fn prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_head_source_missing(
+    start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart
+) -> GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason {
+    match start {
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadSourceMissing
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalHeadSourceMissing
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadSourceMissing
+        }
+    }
+}
+
+fn prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_head_entry_not_direct_memory(
+    start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart
+) -> GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason {
+    match start {
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadEntryNotDirectMemory
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalHeadEntryNotDirectMemory
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareHeadEntryNotDirectMemory
+        }
+    }
+}
+
+fn prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_execution_payload_missing(
+    start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart
+) -> GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason {
+    match start {
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareExecutionPayloadMissing
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalExecutionPayloadMissing
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareExecutionPayloadMissing
+        }
+    }
+}
+
+fn prepared_static_direct_memory_poll_tail_lookup_miss_reason_for_start_execution_payload_unsupported(
+    start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart
+) -> GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason {
+    match start {
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareExecutionPayloadUnsupported
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::TerminalExecutionPayloadUnsupported
+        }
+        GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry => {
+            GbaMachineArm7tdmiPreparedDirectMemoryPollTailLookupMissReason::CompareExecutionPayloadUnsupported
+        }
+    }
 }
 
 fn cached_prepared_static_direct_memory_poll_tail_head_source(
@@ -480,6 +608,7 @@ fn prepared_static_direct_memory_poll_tail_can_reopen_head_suppression(
                 GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined
                     | GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::CycleBudget
                     | GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeGuard
+                    | GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::ExecutionBlockMissing
             )
         })
 }
