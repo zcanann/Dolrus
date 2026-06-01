@@ -1,7 +1,7 @@
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason,
-    GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionSource, GbaMachineArm7tdmiPreparedStaticLookupMissSource,
 };
 use common_types::ArenaHandle;
 
@@ -202,6 +202,7 @@ fn record_prepared_static_lookup_miss(
     execution_mode: ArmExecutionMode,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
     lookup_miss: GbaMachineArm7tdmiPreparedStaticLookupMiss,
+    miss_source: GbaMachineArm7tdmiPreparedStaticLookupMissSource,
 ) {
     if !lookup_recording.records_miss() {
         return;
@@ -213,6 +214,11 @@ fn record_prepared_static_lookup_miss(
         return;
     }
     let record_miss_counters = machine.arm7tdmi_performance_counters.enabled();
+    if record_miss_counters {
+        machine
+            .arm7tdmi_performance_counters
+            .record_prepared_static_lookup_miss_source(miss_source);
+    }
 
     match lookup_miss {
         GbaMachineArm7tdmiPreparedStaticLookupMiss::RuntimeSuppressed(runtime_suppression) => {
@@ -289,6 +295,7 @@ fn record_runtime_suppressed_prepared_static_lookup_miss(
     execution_mode: ArmExecutionMode,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
     runtime_suppression: GbaMachineArm7tdmiPreparedStaticRuntimeSuppression,
+    miss_source: GbaMachineArm7tdmiPreparedStaticLookupMissSource,
 ) {
     if lookup_recording.records_runtime_suppressed_miss() {
         record_prepared_static_lookup_miss(
@@ -297,6 +304,7 @@ fn record_runtime_suppressed_prepared_static_lookup_miss(
             execution_mode,
             lookup_recording,
             GbaMachineArm7tdmiPreparedStaticLookupMiss::RuntimeSuppressed(runtime_suppression),
+            miss_source,
         );
     }
 }
@@ -358,6 +366,7 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
             standard_execution_source.execution_mode(),
             GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
             silent_prepared_miss,
+            GbaMachineArm7tdmiPreparedStaticLookupMissSource::CurrentSourceReplay,
         );
     }
 
@@ -399,6 +408,7 @@ pub(super) fn prepared_static_instruction_execution_source_after_instruction_or_
                     instruction_step.execution_mode(),
                     lookup_recording,
                     GbaMachineArm7tdmiPreparedStaticLookupMiss::NonStaticAddress,
+                    GbaMachineArm7tdmiPreparedStaticLookupMissSource::AfterInstruction,
                 );
             }
             return Ok(None);
@@ -473,6 +483,7 @@ fn prepared_static_instruction_execution_source_for_current_execution_with_recor
                 execution_mode,
                 lookup_recording,
                 GbaMachineArm7tdmiPreparedStaticLookupMiss::NonStaticAddress,
+                GbaMachineArm7tdmiPreparedStaticLookupMissSource::CurrentExecution,
             );
         }
         return Ok(None);
@@ -533,6 +544,7 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_stand
         execution_mode,
         execution_block_handle,
         GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
+        GbaMachineArm7tdmiPreparedStaticLookupMissSource::AddressMode,
     )
     .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source))
 }
@@ -547,6 +559,16 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
     }
     let instruction_address = active_block_tail_cursor.instruction_address();
     let execution_mode = active_block_tail_cursor.execution_mode();
+
+    if let Some(prepared_source) = prepared_static_direct_memory_poll_tail_source_for_active_tail_cursor(machine, &active_block_tail_cursor) {
+        record_prepared_static_lookup_hit_for_diagnostics(
+            machine,
+            lookup_recording,
+            prepared_static_lookup_hit_op_count_for_instruction_source(prepared_source),
+        );
+        return Some(prepared_source.after_current_execution_guard());
+    }
+
     if let Some(prepared_static_source) = cached_prepared_static_block_entry_source_for_address_and_mode(
         machine,
         instruction_address,
@@ -576,6 +598,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
             execution_mode,
             indexed_execution_block_handle,
             lookup_recording,
+            GbaMachineArm7tdmiPreparedStaticLookupMissSource::ActiveTailIndexed,
         );
     }
 
@@ -586,6 +609,22 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
         active_block_tail_cursor.execution_block_handle(),
         lookup_recording,
     )
+}
+
+fn prepared_static_direct_memory_poll_tail_source_for_active_tail_cursor(
+    machine: &mut GbaMachine,
+    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Thumb || active_block_tail_cursor.execution_block_handle().is_dummy() {
+        return None;
+    }
+    let poll_tail_source = prepared_static_direct_memory_poll_tail_source_for_execution_address(
+        machine,
+        active_block_tail_cursor.instruction_address(),
+        active_block_tail_cursor.execution_mode(),
+    )?;
+    let prepared_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source);
+    prepared_static_instruction_execution_source_matches_active_tail_cursor(prepared_source, active_block_tail_cursor).then_some(prepared_source)
 }
 
 fn silent_prepared_static_instruction_execution_source_for_active_tail_cursor_handle(
@@ -754,6 +793,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
                 execution_mode,
                 lookup_recording,
                 GbaMachineArm7tdmiPreparedStaticLookupMiss::NonStaticAddress,
+                GbaMachineArm7tdmiPreparedStaticLookupMissSource::AddressMode,
             );
         }
         return None;
@@ -766,7 +806,14 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
                 poll_tail_source,
             ));
         }
-        record_runtime_suppressed_prepared_static_lookup_miss(machine, instruction_address, execution_mode, lookup_recording, runtime_suppression);
+        record_runtime_suppressed_prepared_static_lookup_miss(
+            machine,
+            instruction_address,
+            execution_mode,
+            lookup_recording,
+            runtime_suppression,
+            GbaMachineArm7tdmiPreparedStaticLookupMissSource::AddressMode,
+        );
         return None;
     }
 
@@ -777,6 +824,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
         execution_mode,
         execution_block_handle,
         lookup_recording,
+        GbaMachineArm7tdmiPreparedStaticLookupMissSource::AddressMode,
     )
 }
 
@@ -859,6 +907,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_
                 execution_mode,
                 lookup_recording,
                 GbaMachineArm7tdmiPreparedStaticLookupMiss::NonStaticAddress,
+                GbaMachineArm7tdmiPreparedStaticLookupMissSource::KnownHandle,
             );
         }
         return None;
@@ -871,7 +920,14 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_
                 poll_tail_source,
             ));
         }
-        record_runtime_suppressed_prepared_static_lookup_miss(machine, instruction_address, execution_mode, lookup_recording, runtime_suppression);
+        record_runtime_suppressed_prepared_static_lookup_miss(
+            machine,
+            instruction_address,
+            execution_mode,
+            lookup_recording,
+            runtime_suppression,
+            GbaMachineArm7tdmiPreparedStaticLookupMissSource::KnownHandle,
+        );
         return None;
     }
 
@@ -881,6 +937,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_
         execution_mode,
         execution_block_handle,
         lookup_recording,
+        GbaMachineArm7tdmiPreparedStaticLookupMissSource::KnownHandle,
     )
 }
 
@@ -890,6 +947,7 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
     execution_mode: ArmExecutionMode,
     execution_block_handle: ArenaHandle,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
+    miss_source: GbaMachineArm7tdmiPreparedStaticLookupMissSource,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     if execution_block_handle.is_dummy() {
         if cached_prepared_static_source_covers_non_entry_address(machine, instruction_address, execution_mode) {
@@ -901,6 +959,7 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
             execution_mode,
             lookup_recording,
             GbaMachineArm7tdmiPreparedStaticLookupMiss::ExecutionBlockMissing,
+            miss_source,
         );
         return None;
     }
@@ -938,6 +997,7 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
         execution_mode,
         lookup_recording,
         GbaMachineArm7tdmiPreparedStaticLookupMiss::PreparedEntryEmpty,
+        miss_source,
     );
     None
 }

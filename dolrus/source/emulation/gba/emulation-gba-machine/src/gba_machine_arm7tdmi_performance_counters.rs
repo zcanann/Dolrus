@@ -23,6 +23,7 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_COUNT:
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT: usize = 4;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT: usize = 9;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG: u32 = 0x8000_0000;
@@ -150,6 +151,16 @@ pub enum GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiPreparedStaticLookupMissSource {
+    AddressMode,
+    CurrentExecution,
+    CurrentSourceReplay,
+    AfterInstruction,
+    ActiveTailIndexed,
+    KnownHandle,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
     Unknown,
     EmptyRun,
@@ -270,6 +281,39 @@ impl GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason {
             Self::RuntimeSuppressed => "runtime_suppressed",
             Self::ExecutionBlockMissing => "execution_block_missing",
             Self::PreparedEntryEmpty => "prepared_entry_empty",
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticLookupMissSource {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_COUNT] = [
+        Self::AddressMode,
+        Self::CurrentExecution,
+        Self::CurrentSourceReplay,
+        Self::AfterInstruction,
+        Self::ActiveTailIndexed,
+        Self::KnownHandle,
+    ];
+
+    pub(crate) const fn index(self) -> usize {
+        match self {
+            Self::AddressMode => 0,
+            Self::CurrentExecution => 1,
+            Self::CurrentSourceReplay => 2,
+            Self::AfterInstruction => 3,
+            Self::ActiveTailIndexed => 4,
+            Self::KnownHandle => 5,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::AddressMode => "address_mode",
+            Self::CurrentExecution => "current_execution",
+            Self::CurrentSourceReplay => "current_source_replay",
+            Self::AfterInstruction => "after_instruction",
+            Self::ActiveTailIndexed => "active_tail_indexed",
+            Self::KnownHandle => "known_handle",
         }
     }
 }
@@ -406,6 +450,15 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_LABE
     GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed.label(),
     GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::ExecutionBlockMissing.label(),
     GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::PreparedEntryEmpty.label(),
+];
+
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_LABELS: [&str; GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_COUNT] = [
+    GbaMachineArm7tdmiPreparedStaticLookupMissSource::AddressMode.label(),
+    GbaMachineArm7tdmiPreparedStaticLookupMissSource::CurrentExecution.label(),
+    GbaMachineArm7tdmiPreparedStaticLookupMissSource::CurrentSourceReplay.label(),
+    GbaMachineArm7tdmiPreparedStaticLookupMissSource::AfterInstruction.label(),
+    GbaMachineArm7tdmiPreparedStaticLookupMissSource::ActiveTailIndexed.label(),
+    GbaMachineArm7tdmiPreparedStaticLookupMissSource::KnownHandle.label(),
 ];
 
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_LABELS: [&str; GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT] = [
@@ -1728,6 +1781,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_entry_hit_count: u64,
     prepared_effect_block_entry_activation_miss_count: u64,
     prepared_effect_block_entry_activation_miss_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT],
+    prepared_static_lookup_miss_source_counts: [u16; GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_COUNT],
     prepared_effect_block_entry_activation_miss_reason_pc_addresses: [[u32; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT];
         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT],
     prepared_effect_block_entry_activation_miss_reason_pc_counts: [[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT];
@@ -1979,6 +2033,10 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         &self
     ) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT] {
         &self.prepared_effect_block_entry_activation_miss_reason_counts
+    }
+
+    pub const fn prepared_static_lookup_miss_source_counts(&self) -> &[u16; GBA_MACHINE_ARM7TDMI_PREPARED_STATIC_LOOKUP_MISS_SOURCE_COUNT] {
+        &self.prepared_static_lookup_miss_source_counts
     }
 
     pub const fn prepared_effect_block_entry_activation_miss_reason_pc_addresses(
@@ -3017,6 +3075,17 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                 &mut self.prepared_effect_block_entry_activation_miss_reason_pc_counts[reason],
                 instruction_address,
             );
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_static_lookup_miss_source(
+        &mut self,
+        source: GbaMachineArm7tdmiPreparedStaticLookupMissSource,
+    ) {
+        if self.enabled {
+            let source = source.index();
+            self.prepared_static_lookup_miss_source_counts[source] = self.prepared_static_lookup_miss_source_counts[source].saturating_add(1);
         }
     }
 

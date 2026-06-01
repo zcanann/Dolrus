@@ -1,0 +1,44 @@
+Session: 2026-06-01 10:34:52
+
+Focus:
+- Continued prepared ARM/Thumb execution work around 2 Games in 1 - Brother Bear & The Lion King, especially hot prepared lookup misses at Thumb 087FF256 and 087FF26E.
+- Kept the long-term prepared-block direction: do not paper over misses with global broad recovery; add durable diagnostics and active-tail contracts that make the next porting step clearer.
+
+Changes:
+- Added prepared static lookup miss source attribution to ARM7TDMI performance counters and headless diagnostics.
+  - Sources now distinguish address/mode, current execution, current source replay, after-instruction carry, active-tail indexed lookup, and explicit known-handle lookup.
+  - Stored this tiny diagnostic array as u16 to preserve the GbaMachine <64 KiB stack-size guard.
+  - Headless now prints arm7tdmi_prepared_lookup_miss_sources=[...].
+- Added active-tail DirectMemory poll-tail recovery ahead of generic cached/known-handle prepared entry lookup.
+  - This prevents active-tail poll interiors from being treated as fake normal prepared block entries when a poll-tail source exists.
+  - Added regressions for both a cursor carrying the prepared head handle and a decoded active-tail cursor inside a DirectMemory poll block.
+- Split the previous broad known_handle attribution enough to show the 2 Games hot misses are active_tail_indexed, not public known-handle calls.
+
+2 Games result:
+- Compared prepared vs disabled with 4 GBAs, tap-a-start-combo, 5 seconds, target frame 240, performance counters.
+- Visual status still matches as VisibleProgress but hashes still differ.
+- Prepared visual is still delayed and ends in a solid-color mismatch; this checkpoint does not fix the 2 Games rendering regression.
+- Hot activation misses remain:
+  - execution_block_missing:thumb:087FF256=49
+  - execution_block_missing:thumb:087FF26E=49
+- New attribution shows:
+  - arm7tdmi_prepared_lookup_miss_sources=[active_tail_indexed=98,address_mode=22,current_source_replay=16]
+- Active-tail poll-tail recovery did not collapse those 98 misses, which means the existing DirectMemory poll-tail recognizer does not recover a poll-tail source for the hot heads at runtime.
+
+Interpretation:
+- The remaining hot misses are active-tail indexed fallbacks at the compare tails following hot DirectMemory-ish heads.
+- The next useful task is to inspect why the hot 087FF254/087FF26C prepared memory packages are selected and hit in the effect graph but do not publish/resolve as poll-loop-capable DirectMemory execution payloads for tail recovery.
+- Likely next instrumentation should live near prepared_static_direct_memory_poll_tail_source_for_execution_address or payload import/build, with reason buckets for: no head source, wrong memory kind, missing execution payload, and supports_thumb_direct_memory_poll_loop=false.
+
+Validation:
+- cargo fmt
+- cargo check -p app-headless
+- cargo test -p emulation-gba-machine active_tail_cursor_with_direct_memory_head_handle_carries_poll_tail --lib
+- cargo test -p emulation-gba-machine active_tail_cursor_inside_decoded_direct_memory_poll_block_carries_poll_tail --lib
+- cargo test -p emulation-gba-machine active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle --lib
+- cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack --lib
+- cargo test --workspace --quiet
+
+Notes:
+- Scratch 2 Games JSON outputs from this checkpoint were removed before commit.
+- Existing untracked captures/profile/runtime failure files were left untouched.
