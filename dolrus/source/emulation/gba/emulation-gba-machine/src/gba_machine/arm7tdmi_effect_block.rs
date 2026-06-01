@@ -4561,6 +4561,18 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .map_or(self.has_local_static_prepared_entries, |image| image.has_static_prepared_entries)
     }
 
+    pub(super) fn has_static_execution_blocks(&self) -> bool {
+        !self.static_run_handles().is_empty()
+            || self
+                .static_run_pages(ArmExecutionMode::Arm)
+                .iter()
+                .any(Option::is_some)
+            || self
+                .static_run_pages(ArmExecutionMode::Thumb)
+                .iter()
+                .any(Option::is_some)
+    }
+
     fn record_static_prepared_entry_available(&mut self) {
         self.has_local_static_prepared_entries = true;
     }

@@ -4322,6 +4322,12 @@ impl GbaMachine {
             .has_static_prepared_entries()
     }
 
+    pub(super) fn has_static_arm7tdmi_execution_blocks(&self) -> bool {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .has_static_execution_blocks()
+    }
+
     pub(super) fn first_linear_static_arm7tdmi_prepared_entry_source_in_op_range(
         &self,
         base_instruction_address: u32,

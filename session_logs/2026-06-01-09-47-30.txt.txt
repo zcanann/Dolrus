@@ -1,0 +1,32 @@
+Dolrus session log - 2026-06-01 09:47:30
+
+Goal:
+- Continue prepared-execution work toward fused analyzed ARM/Thumb blocks and less line-by-line GBA execution.
+- Keep pruning stale hot-path work that does not serve prepared blocks, ZII handles, or faster-than-scalar execution.
+
+Context read:
+- README.md, docs/architecture/dependency-rules.md, docs/architecture/plans/prepared-execution.md.
+- Latest session logs: 2026-06-01-09-21-23 and 2026-06-01-09-04-50.
+- Current profile.txt and 2 Games in 1 prepared-vs-disabled smoke output.
+
+Work completed:
+- Tested and discarded a narrow DirectMemory poll-loop entry idea: return with `runtime_flush_after_read` immediately after time-varying VCOUNT/DISPSTAT head loads.
+- The 2 Games in 1 4-GBA frame canary rejected that shape. Prepared and disabled both reached visible progress, but hashes diverged (`0x1FD365412FE4CC45` vs `0x9E06B125A2607B6D`). The runtime experiment was reverted.
+- Updated prepared-execution.md to record this failed IO-head-flush variant as a non-goal. A correct poll-loop block must own head load, compare, branch exit, timing/fetch state, and loop successor together.
+- Found and removed a stale no-static prepared lookup tax. In `prepared-no-static`, no static entries are published, but hot current-PC/successor/active-tail lookup paths still probed an empty static prepared image and recorded massive `execution_block_missing` activation misses.
+- Added a ZII-style static execution image predicate and guards so hot prepared-source lookup returns the dummy/no-op miss immediately when there is no static execution-block image. Local unprepared block diagnostics still work and continue to report `PreparedEntryEmpty`.
+- Added a unit test proving current-execution lookup skips empty-image prepared probes and records zero prepared lookup/miss counters.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_effect_block_source --lib
+- cargo test --workspace --quiet
+- 2 Games in 1, 4-GBA frame-240 `compare-no-static` smoke after the guard:
+  - prepared-no-static still has no prepared payload/instruction execution, as expected.
+  - empty prepared lookup tax was removed: `prepared_entries=lookups:0,hits:0,activation_misses:0`.
+  - hash still differs from disabled because the no-static prepared lane remains much slower under this smoke; that is a separate runtime/prebatching/startup analysis issue, not the empty prepared-image probe tax.
+
+Next recommended work:
+- Keep treating default 2 Games in 1 prepared visual divergence as active evidence; do not assume the poll-loop entry problem is solved.
+- The next concrete performance/correctness target is the no-static prepared lane's remaining overhead: it still does startup analysis and runtime quiet/direct-safe work despite publishing no static entries.
+- For default prepared, avoid further poll-tail shortcuts. Either build a complete fused DirectMemory poll block with route-owned timing/exit facts or switch to another measured wrapper/runtime-boundary reduction.
