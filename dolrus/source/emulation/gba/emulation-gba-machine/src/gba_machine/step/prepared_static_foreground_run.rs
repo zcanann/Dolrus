@@ -6,6 +6,10 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
 
+use super::prepared_static_block_memory_execution_block::{
+    GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+    execute_prepared_static_block_memory_execution_block_run_after_trusted_entry_source_guard,
+};
 use super::prepared_static_direct_memory_execution_block::{
     GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract, GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
     execute_prepared_static_direct_memory_poll_tail_run, prepared_static_direct_memory_poll_tail_source_for_execution_address,
@@ -627,13 +631,27 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         Some(prepared_static_base_min_cycle_budget)
     };
     let prepared_run_step = if prepared_static_min_cycle_budget.is_some()
+        && entry_member.foreground_entry_route() == GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::BlockMemoryEntry
+    {
+        let payload_handle = entry_member.prepared_block_memory_execution_payload_handle();
+        if let Some(block_memory_run_contract) = GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract::from_payload_handle(
+            machine,
+            payload_handle,
+            prepared_static_runtime_window_lease,
+        ) {
+            execute_prepared_static_block_memory_execution_block_run_after_trusted_entry_source_guard(machine, &block_memory_run_contract)?
+        } else {
+            None
+        }
+    } else if prepared_static_min_cycle_budget.is_some()
         && let Some(execution_block_run_contract) =
             GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard_with_span_payload_probe(
                 machine,
                 prepared_static_source,
                 prepared_static_span_payload_handle_for_run,
                 prepared_static_runtime_window_lease,
-            ) {
+            )
+    {
         execute_prepared_static_foreground_execution_block_run_after_trusted_entry_source_guard(machine, &execution_block_run_contract)?
     } else {
         None

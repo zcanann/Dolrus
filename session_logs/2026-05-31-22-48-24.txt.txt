@@ -1,0 +1,30 @@
+Session: 2026-05-31 22:48:24
+
+Context:
+- Continued immediately after `bc6b6244 Trust admitted BlockMemory loop guard`.
+- Stayed on the updated prepared-execution priority of making successful prepared hits cheaper without adding more import sidecars.
+
+Change:
+- Routed foreground-admitted `BlockMemoryEntry` prepared hits directly to the BlockMemory execution contract.
+- This bypasses the generic foreground execution-block enum construction and redispatch for the hottest BlockMemory success path.
+- Non-BlockMemory routes still use the existing foreground run-contract builder.
+- Existing direct stale-source guard behavior remains intact through the non-trusted helper.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_direct_safe_chain_rejects_stale_entry_source_after_guard --lib`
+- `cargo test -p emulation-gba-machine thumb_single_register_copy --lib`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\20260601-blockmemory-direct-foreground-frames" --allow-visual-failures --json-out "..\captures\20260601-blockmemory-direct-foreground.json"`
+  - Result: prepared and disabled both VisibleProgress.
+  - Result: status_match=true, hash_match=true.
+  - Result: prepared_final_hash=disabled_final_hash=0x9E06B125A2607B6D.
+- `cargo test --workspace`
+
+Notes:
+- Scratch canary output was removed.
+- Existing unrelated untracked captures, profile.txt, and runtime failure logs were left untouched.
+- The direct-safe compression gap for `thumb:087FFAA8` and `thumb:087FFA9A` remains a coverage/handoff task, not solved by this wrapper cleanup.
+
+Next:
+- Continue deleting hot successful-hit wrapper work where the source guard is explicit.
+- Good follow-ups are direct trusted routes for other hot foreground entry classes or cached successor handles that avoid reopening source tables after prepared exits.
