@@ -1,0 +1,30 @@
+Session: 2026-05-31 22:52:22
+
+Context:
+- Continued after `9ea0fe3d Bypass foreground BlockMemory redispatch`.
+- The active prepared-execution priority remains deleting successful-hit wrapper work while keeping correctness gates exact.
+
+Change:
+- Extended direct foreground dispatch from BlockMemory-only to DirectMemory and Control entries.
+- Foreground-admitted DirectMemory entries now construct their DirectMemory run contract directly from the payload handle and execute it without building the generic foreground enum wrapper.
+- Foreground-admitted Control entries now take the same direct route.
+- Register/Span routes remain on the existing foreground run-contract builder because their span-vs-register selection logic is more nuanced.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry --lib`
+- `cargo test -p emulation-gba-machine prepared_static_control --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry --lib`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\20260601-direct-foreground-entry-classes-frames" --allow-visual-failures --json-out "..\captures\20260601-direct-foreground-entry-classes.json"`
+  - Result: prepared and disabled both VisibleProgress.
+  - Result: status_match=true, hash_match=true.
+  - Result: prepared_final_hash=disabled_final_hash=0x9E06B125A2607B6D.
+- `cargo test --workspace`
+
+Notes:
+- Scratch canary output was removed.
+- Existing unrelated untracked captures, profile.txt, and runtime failure logs were left untouched.
+- This continues wrapper removal, not fallback coverage expansion; the hot `thumb:087FFAA8`/`thumb:087FFA9A` direct-safe gap remains.
+
+Next:
+- Re-profile or inspect the prepared source/successor handoff path next.
+- The best larger win is likely cached successor/source ownership that avoids reopening entry sources after successful exits, or promoting the remaining stable direct-safe fallback body as a complete block.

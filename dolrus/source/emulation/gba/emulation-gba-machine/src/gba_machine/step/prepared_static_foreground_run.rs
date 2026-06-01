@@ -10,8 +10,12 @@ use super::prepared_static_block_memory_execution_block::{
     GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
     execute_prepared_static_block_memory_execution_block_run_after_trusted_entry_source_guard,
 };
+use super::prepared_static_control_execution_block::{
+    GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract, execute_prepared_static_control_execution_block_run_after_entry_source_guard,
+};
 use super::prepared_static_direct_memory_execution_block::{
-    GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract, GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
+    GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract, GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract,
+    GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource, execute_prepared_static_direct_memory_execution_block_run_after_entry_source_guard,
     execute_prepared_static_direct_memory_poll_tail_run, prepared_static_direct_memory_poll_tail_source_for_execution_address,
     prepared_static_direct_memory_source_supports_thumb_poll_loop,
 };
@@ -630,29 +634,57 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     } else {
         Some(prepared_static_base_min_cycle_budget)
     };
-    let prepared_run_step = if prepared_static_min_cycle_budget.is_some()
-        && entry_member.foreground_entry_route() == GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::BlockMemoryEntry
-    {
-        let payload_handle = entry_member.prepared_block_memory_execution_payload_handle();
-        if let Some(block_memory_run_contract) = GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract::from_payload_handle(
-            machine,
-            payload_handle,
-            prepared_static_runtime_window_lease,
-        ) {
-            execute_prepared_static_block_memory_execution_block_run_after_trusted_entry_source_guard(machine, &block_memory_run_contract)?
-        } else {
-            None
+    let prepared_run_step = if prepared_static_min_cycle_budget.is_some() {
+        match entry_member.foreground_entry_route() {
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::BlockMemoryEntry => {
+                let payload_handle = entry_member.prepared_block_memory_execution_payload_handle();
+                if let Some(block_memory_run_contract) = GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract::from_payload_handle(
+                    machine,
+                    payload_handle,
+                    prepared_static_runtime_window_lease,
+                ) {
+                    execute_prepared_static_block_memory_execution_block_run_after_trusted_entry_source_guard(machine, &block_memory_run_contract)?
+                } else {
+                    None
+                }
+            }
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::DirectMemoryEntry => {
+                let payload_handle = entry_member.prepared_direct_memory_execution_payload_handle();
+                if let Some(direct_memory_run_contract) = GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_payload_handle(
+                    machine,
+                    payload_handle,
+                    prepared_static_runtime_window_lease,
+                ) {
+                    execute_prepared_static_direct_memory_execution_block_run_after_entry_source_guard(machine, &direct_memory_run_contract)?
+                } else {
+                    None
+                }
+            }
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::ControlEntry => {
+                let payload_handle = entry_member.prepared_control_execution_payload_handle();
+                if let Some(control_run_contract) =
+                    GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_payload_handle(payload_handle, prepared_static_runtime_window_lease)
+                {
+                    execute_prepared_static_control_execution_block_run_after_entry_source_guard(machine, &control_run_contract)?
+                } else {
+                    None
+                }
+            }
+            _ => {
+                if let Some(execution_block_run_contract) =
+                    GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard_with_span_payload_probe(
+                        machine,
+                        prepared_static_source,
+                        prepared_static_span_payload_handle_for_run,
+                        prepared_static_runtime_window_lease,
+                    )
+                {
+                    execute_prepared_static_foreground_execution_block_run_after_trusted_entry_source_guard(machine, &execution_block_run_contract)?
+                } else {
+                    None
+                }
+            }
         }
-    } else if prepared_static_min_cycle_budget.is_some()
-        && let Some(execution_block_run_contract) =
-            GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard_with_span_payload_probe(
-                machine,
-                prepared_static_source,
-                prepared_static_span_payload_handle_for_run,
-                prepared_static_runtime_window_lease,
-            )
-    {
-        execute_prepared_static_foreground_execution_block_run_after_trusted_entry_source_guard(machine, &execution_block_run_contract)?
     } else {
         None
     };
