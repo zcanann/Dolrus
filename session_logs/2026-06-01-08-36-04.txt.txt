@@ -1,0 +1,48 @@
+Checkpoint: copied RegisterOrSpan execution-block payloads
+
+Goal context
+- Continue moving prepared execution toward block-shaped ARM/GBA execution with arena-owned artifacts and cheap foreground run contracts.
+- Keep pruning hot-path arena reopening and heap ownership patterns that fight the long-term prepared-block design.
+
+What changed
+- Converted RegisterOrSpan execution-block payload storage from a boxed slice to a fixed-size copied entry array.
+- Register foreground run contracts now copy the prepared register execution-block payload at admission and read entries from that copied payload during execution.
+- The arena payload handle remains only for test introspection, matching the DirectMemory and BlockMemory contract direction.
+- Updated prepared-execution.md to move this work into the completed/current baseline.
+
+Why it matters
+- Successful RegisterOrSpan foreground hits no longer reopen the payload arena for each entry in the run loop.
+- Payload shape is now ZII-friendly and fixed-size: the default dummy payload has zero entries and no allocation.
+- This lines up RegisterOrSpan with the copied-payload direction already used for DirectMemory and BlockMemory, leaving fewer special cases before fused prepared blocks become the main surface.
+
+Verification
+- cargo fmt
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_register_entry_source_executes --lib
+- cargo test -p emulation-gba-machine prepared_register_payload --lib
+- cargo test -p emulation-gba-machine prepared_static_register --lib
+- cargo test --workspace --quiet
+- 2 Games in 1 - Brother Bear & The Lion King, 20s, 4-GBA prepared compare canary:
+  - prepared status: VisibleProgress
+  - disabled status: VisibleProgress
+  - status_match: true
+  - hash_match: true
+  - prepared_final_hash: 0x9E06B125A2607B6D
+  - disabled_final_hash: 0x9E06B125A2607B6D
+
+Observed metrics
+- Prepared payload remained performance-relevant:
+  - prepared_instr_share: 57.57%
+  - prepared payload: 26,522.90 B/frame
+  - prepared runs: 1,285.83/frame
+  - old path: 13,058.13 instr/frame
+- Hot direct-safe gap remains centered on:
+  - thumb:087FF26C = 444,484 direct_safe instructions
+  - thumb:087FF254 = 418,594 direct_safe instructions
+  - thumb:087FFAA8 = 68,665 direct-safe block-transfer compression-gap instructions
+  - thumb:087FFA9A = 65,051 direct-safe block-transfer compression-gap instructions
+
+Next direction
+- Keep reducing successful-hit contract overhead before adding broader trust elision.
+- The next high-value prepared-block target remains route-owned/fused handling for the hot DirectMemory and block-memory shapes around 087FF254/087FF26C and 087FFA9A/087FFAA8.
+- Avoid reintroducing broad BlockMemory first-entry guard elision; the previous broad attempt produced the 2 Games solid-white visual failure.

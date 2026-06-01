@@ -24,14 +24,15 @@ const GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT: usi
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
+    #[cfg(test)]
     payload_handle: ArenaHandle,
-    entry_count: u16,
+    payload: GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
-    entry_runs: Box<[GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract]>,
+    entry_runs: [GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract; GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
     entry_count: u16,
 }
 
@@ -147,7 +148,8 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
 impl Default for GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
     fn default() -> Self {
         Self {
-            entry_runs: Box::new([]),
+            entry_runs: [GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract::default();
+                GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
             entry_count: 0,
         }
     }
@@ -162,10 +164,11 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
         machine: &GbaMachine,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     ) -> Option<Self> {
-        let mut entry_runs = Vec::with_capacity(GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT);
+        let mut entry_runs = [GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract::default();
+            GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT];
         let mut entry_count = 0_u16;
         let mut next_entry_source = Some(entry_source);
-        while entry_runs.len() < GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT {
+        while usize::from(entry_count) < GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT {
             let Some(entry_source) = next_entry_source else {
                 break;
             };
@@ -174,7 +177,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
             else {
                 break;
             };
-            entry_runs.push(entry_run);
+            entry_runs[usize::from(entry_count)] = entry_run;
             entry_count = entry_count.checked_add(1)?;
 
             let Some(trusted_static_exit) = entry_run.trusted_static_exit else {
@@ -188,10 +191,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
             }
             next_entry_source = Some(successor_source);
         }
-        (entry_count != 0).then_some(Self {
-            entry_runs: entry_runs.into_boxed_slice(),
-            entry_count,
-        })
+        (entry_count != 0).then_some(Self { entry_runs, entry_count })
     }
 
     fn entry_run(
@@ -219,8 +219,9 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
             return None;
         }
         Some(Self {
+            #[cfg(test)]
             payload_handle,
-            entry_count: payload.entry_count,
+            payload: *payload,
             runtime_window_lease,
         })
     }
@@ -237,12 +238,13 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
 
     fn entry_run(
         &self,
-        machine: &GbaMachine,
         entry_index: u16,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract> {
-        machine
-            .prepared_static_register_execution_block_payload_ref_for_handle(self.payload_handle)
-            .entry_run(entry_index)
+        self.payload.entry_run(entry_index)
+    }
+
+    const fn entry_count(&self) -> u16 {
+        self.payload.entry_count
     }
 }
 
@@ -310,8 +312,8 @@ fn execute_prepared_static_register_execution_block_run(
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
     let mut entry_index = 0_u16;
-    while entry_index < run_contract.entry_count {
-        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
+    while entry_index < run_contract.entry_count() {
+        let Some(entry_run) = run_contract.entry_run(entry_index) else {
             break;
         };
         if !(trust_first_entry_source && entry_index == 0) && !entry_run.matches_current_execution_source(machine)? {
