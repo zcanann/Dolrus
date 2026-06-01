@@ -138,7 +138,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         proof: GbaMachineDirectSafeLoadProof,
         base_writeback: Option<GbaMachineArm7tdmiDirectSafeBaseWriteback>,
     ) -> Self {
-        debug_assert_eq!(proof.address(), address);
+        debug_assert_eq!(proof.address(), access_width.aligned_address(address));
         debug_assert_eq!(proof.access_width(), access_width);
         Self {
             memory_plan_kind,
@@ -171,7 +171,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         proof: GbaMachineDirectSafeStoreProof,
         base_writeback: Option<GbaMachineArm7tdmiDirectSafeBaseWriteback>,
     ) -> Self {
-        debug_assert_eq!(proof.address(), address);
+        debug_assert_eq!(proof.address(), access_width.aligned_address(address));
         debug_assert_eq!(proof.access_width(), access_width);
         Self {
             memory_plan_kind,
@@ -575,11 +575,9 @@ impl GbaMachine {
             base_address.wrapping_sub(offset_value)
         };
         let load_address = if pre_index { indexed_address } else { base_address };
-        if load_address != access_width.aligned_address(load_address) {
-            return Ok(None);
-        }
+        let proof_address = access_width.aligned_address(load_address);
 
-        let Some(proof) = self.prove_direct_safe_load_region(load_address, access_width)? else {
+        let Some(proof) = self.prove_direct_safe_load_region(proof_address, access_width)? else {
             return Ok(None);
         };
         let (memory_plan_kind, dependencies) = match offset {
@@ -641,11 +639,9 @@ impl GbaMachine {
             base_address.wrapping_sub(offset_value)
         };
         let store_address = if pre_index { indexed_address } else { base_address };
-        if store_address != Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(store_address) {
-            return Ok(None);
-        }
+        let proof_address = Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(store_address);
 
-        let Some(proof) = self.prove_direct_safe_store_region(store_address, Arm7tdmiMemoryAccessWidth::Halfword)? else {
+        let Some(proof) = self.prove_direct_safe_store_region(proof_address, Arm7tdmiMemoryAccessWidth::Halfword)? else {
             return Ok(None);
         };
         let (memory_plan_kind, dependencies) = match offset {

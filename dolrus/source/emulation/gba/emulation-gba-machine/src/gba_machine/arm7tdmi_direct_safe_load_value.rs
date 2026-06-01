@@ -1,5 +1,7 @@
 use common_errors::DolrusError;
-use emulation_arm_arm7tdmi::{Arm7tdmiArmHalfwordSignedDataTransferOpcode, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode};
+use emulation_arm_arm7tdmi::{
+    Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiMemoryAccessWidth, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode,
+};
 
 const THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK: u16 = 0xF200;
 const THUMB_REGISTER_OFFSET_HALFWORD_SIGNED_CLASS_BITS: u16 = 0x5200;
@@ -33,14 +35,15 @@ pub(super) fn direct_safe_arm_halfword_signed_load_value(
             "gba machine direct-safe ARM halfword/signed load plan could not decode during execution",
         ));
     };
+    let loaded_halfword = Arm7tdmiMemoryAccessWidth::Halfword.apply_load_rotation(load_address, loaded_value);
     Ok(match opcode {
-        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword { .. } => loaded_value,
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword { .. } => loaded_halfword,
         Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte { .. } => sign_extend_direct_safe_byte(loaded_value as u8),
         Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword { .. } => {
             if load_address & 1 != 0 {
-                sign_extend_direct_safe_byte(loaded_value as u8)
+                sign_extend_direct_safe_byte(loaded_halfword as u8)
             } else {
-                sign_extend_direct_safe_halfword(loaded_value as u16)
+                sign_extend_direct_safe_halfword(loaded_halfword as u16)
             }
         }
         Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword { .. } => {

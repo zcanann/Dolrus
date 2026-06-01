@@ -1212,6 +1212,34 @@ fn arm_halfword_load_memory_plan_proves_direct_safe_vram_halfword_surface() {
 }
 
 #[test]
+fn arm_signed_halfword_load_memory_plan_proves_direct_safe_unaligned_ewram_surface() {
+    let unaligned_load_address = ARM_HALFWORD_DATA_ADDRESS + 1;
+    let mut machine = build_arm_register_then_immediate_ewram_halfword_load_block_test_machine(ARM_LDRSH_R1_FROM_R0_OPCODE, unaligned_load_address);
+    write_halfword(&mut machine, ARM_HALFWORD_DATA_ADDRESS, 0x80F0);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the unaligned ARM signed halfword load to prove an aligned direct-safe EWRAM surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Halfword);
+    assert_eq!(direct_safe_plan.address(), unaligned_load_address);
+    assert_eq!(
+        direct_safe_plan.load_surface(),
+        Some(GbaMemoryMapDirectSafeLoadSurface::Ewram {
+            local_address: ARM_HALFWORD_DATA_ADDRESS - 0x0200_0000,
+        })
+    );
+}
+
+#[test]
 fn arm_halfword_store_memory_plan_proves_direct_safe_palette_and_oam_surfaces() {
     let mut palette_machine = build_arm_register_then_immediate_ewram_halfword_store_block_test_machine(ARM_STRH_R1_TO_R0_OPCODE, ARM_PALETTE_DATA_ADDRESS);
     let mut oam_machine = build_arm_register_then_immediate_ewram_halfword_store_block_test_machine(ARM_STRH_R1_TO_R0_OPCODE, ARM_OAM_DATA_ADDRESS);
@@ -1824,6 +1852,34 @@ fn arm_halfword_immediate_store_memory_plan_proves_direct_safe_ewram_halfword_su
     );
     assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Halfword);
     assert_eq!(direct_safe_plan.address(), ARM_HALFWORD_DATA_ADDRESS);
+    assert_eq!(direct_safe_plan.destination_register_index(), 1);
+    assert_eq!(
+        direct_safe_plan.store_surface(),
+        Some(GbaMemoryMapDirectSafeStoreSurface::Ewram {
+            local_address: ARM_HALFWORD_DATA_ADDRESS - 0x0200_0000,
+        })
+    );
+}
+
+#[test]
+fn arm_halfword_immediate_store_memory_plan_proves_direct_safe_unaligned_ewram_surface() {
+    let unaligned_store_address = ARM_HALFWORD_DATA_ADDRESS + 1;
+    let mut machine = build_arm_register_then_immediate_ewram_halfword_store_block_test_machine(ARM_STRH_R1_TO_R0_OPCODE, unaligned_store_address);
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), FIRST_INSTRUCTION_ADDRESS);
+    let direct_safe_plan = machine
+        .prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution()
+        .unwrap()
+        .expect("expected the unaligned ARM immediate halfword store to prove an aligned direct-safe EWRAM surface");
+
+    assert_eq!(
+        direct_safe_plan.memory_plan_kind(),
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
+    );
+    assert_eq!(direct_safe_plan.access_width(), Arm7tdmiMemoryAccessWidth::Halfword);
+    assert_eq!(direct_safe_plan.address(), unaligned_store_address);
     assert_eq!(direct_safe_plan.destination_register_index(), 1);
     assert_eq!(
         direct_safe_plan.store_surface(),
@@ -3047,6 +3103,49 @@ fn direct_safe_arm_immediate_halfword_load_writeback_tail_matches_generic_entry_
 }
 
 #[test]
+fn direct_safe_arm_unaligned_signed_halfword_load_tail_matches_generic_entry_runtime_state() {
+    let unaligned_load_address = ARM_HALFWORD_DATA_ADDRESS + 1;
+    let mut generic_machine = build_arm_register_then_immediate_ewram_halfword_load_block_test_machine(ARM_LDRSH_R1_FROM_R0_OPCODE, unaligned_load_address);
+    let mut direct_machine = build_arm_register_then_immediate_ewram_halfword_load_block_test_machine(ARM_LDRSH_R1_FROM_R0_OPCODE, unaligned_load_address);
+    write_halfword(&mut generic_machine, ARM_HALFWORD_DATA_ADDRESS, 0x80F0);
+    write_halfword(&mut direct_machine, ARM_HALFWORD_DATA_ADDRESS, 0x80F0);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute an unaligned ARM signed halfword load through the direct path"
+    );
+    assert_eq!(
+        direct_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0xFFFF_FF80
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
 fn direct_safe_arm_halfword_immediate_store_tail_matches_generic_entry_runtime_state() {
     let mut generic_machine = build_arm_register_then_immediate_ewram_halfword_store_block_test_machine(ARM_STRH_R1_TO_R0_OPCODE, ARM_HALFWORD_DATA_ADDRESS);
     let mut direct_machine = build_arm_register_then_immediate_ewram_halfword_store_block_test_machine(ARM_STRH_R1_TO_R0_OPCODE, ARM_HALFWORD_DATA_ADDRESS);
@@ -3071,6 +3170,47 @@ fn direct_safe_arm_halfword_immediate_store_tail_matches_generic_entry_runtime_s
     assert!(
         direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
         "expected the direct-safe machine to execute at least one ARM immediate halfword store through the direct path"
+    );
+    assert_eq!(
+        direct_machine
+            .memory_map
+            .read_halfword(ARM_HALFWORD_DATA_ADDRESS)
+            .unwrap(),
+        0x1234
+    );
+    assert_eq!(
+        generic_step_outcome.executed_arm7tdmi_instruction_count(),
+        direct_step_outcome.executed_arm7tdmi_instruction_count()
+    );
+    assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn direct_safe_arm_unaligned_halfword_store_tail_matches_generic_entry_runtime_state() {
+    let unaligned_store_address = ARM_HALFWORD_DATA_ADDRESS + 1;
+    let mut generic_machine = build_arm_register_then_immediate_ewram_halfword_store_block_test_machine(ARM_STRH_R1_TO_R0_OPCODE, unaligned_store_address);
+    let mut direct_machine = build_arm_register_then_immediate_ewram_halfword_store_block_test_machine(ARM_STRH_R1_TO_R0_OPCODE, unaligned_store_address);
+    direct_machine.set_execution_diagnostics_enabled(false);
+
+    let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
+    let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(generic_first_instruction_step, direct_first_instruction_step);
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_eq!(direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert_runtime_safe_tail_contains_direct_safe_candidate(&direct_machine);
+
+    let mut generic_step_outcome = GbaMachineStepOutcome::default();
+    let mut direct_step_outcome = GbaMachineStepOutcome::default();
+    generic_machine
+        .step_into(64, &mut generic_step_outcome)
+        .unwrap();
+    direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+
+    assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+    assert!(
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
+        "expected the direct-safe machine to execute an unaligned ARM halfword store through the direct path"
     );
     assert_eq!(
         direct_machine

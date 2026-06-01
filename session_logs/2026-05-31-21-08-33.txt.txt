@@ -1,0 +1,32 @@
+Session log: 2026-05-31 21:08:33
+
+Focus:
+- Continue prepared ARM/GBA execution work toward larger direct-safe/prepared surfaces and fewer scalar fallbacks.
+- Use the latest 2 Games in 1 performance counters to remove a hot active-tail miss without adding hot-path allocation or short-term side paths.
+
+Changes:
+- Treated direct-safe bulk copy surfaces as executable once proven:
+  - Removed the obsolete boolean return from no-allocation direct-safe bulk copy execution.
+  - Added last-word recovery from the already-proven bulk-copy surface so the copy-loop backend no longer reopens an address-based load proof for the terminal register value.
+- Promoted unaligned ARM halfword/signed-halfword loads and stores to direct-safe block memory plans:
+  - Direct-safe plans now keep the logical instruction address while proving the aligned memory surface, matching the generic ARM7TDMI halfword load/store behavior.
+  - Fixed the direct-safe ARM halfword/signed load transform to apply halfword load rotation before LDRH/LDRSH result handling.
+  - Added proof and runtime parity tests for unaligned ARM LDRSH and STRH over EWRAM.
+
+Validation:
+- `cargo test -p emulation-gba-memory direct_safe_bulk_copy --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib`
+- `cargo test -p emulation-gba-machine arm_halfword --lib`
+- `cargo test --workspace --quiet`
+- 2 Games in 1 frame-240 prepared compare:
+  - `status_match=true`
+  - `hash_match=true`
+  - final hash `0x9E06B125A2607B6D`
+  - `direct_safe_memory_plan_missing` removed from fallbacks.
+  - `direct_safe_missing_handlers=[none]`
+  - residual scalar dispatch improved from 5782 to 2828 in the 20s compare.
+  - residual generic improved from about 59/frame to about 35/frame.
+
+Notes:
+- The first unaligned halfword pass only promoted loads. The smoke still reported `direct_safe_store_fences=[non_io=5532]`, showing the hot miss was actually unaligned ARM STRH.
+- After promoting stores too, the active-tail direct-safe miss bucket went empty for this smoke. Remaining visible prepared-direct runtime guards are mostly Thumb unaligned EWRAM direct-memory guards and one IO store-target guard.
