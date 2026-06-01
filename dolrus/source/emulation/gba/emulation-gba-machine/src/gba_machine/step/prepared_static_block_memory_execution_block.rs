@@ -32,7 +32,9 @@ use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
 };
 use crate::gba_machine::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter, direct_safe_load_block_transfer_materialized_instruction_timing_outcome,
+    direct_safe_load_single_word_block_transfer_materialized_instruction_timing_outcome,
     direct_safe_store_block_transfer_materialized_instruction_timing_outcome,
+    direct_safe_store_single_word_block_transfer_materialized_instruction_timing_outcome,
 };
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockFallbackReason;
@@ -1495,13 +1497,12 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
 
         let load_instruction_address = entry_contract.instruction_address_for_op_index(0)?;
         let load_timing_plan = entry_contract.instruction_fetch_timing_plan_for_op_index(0)?;
-        let load_timing_outcome = direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
+        let load_timing_outcome = direct_safe_load_single_word_block_transfer_materialized_instruction_timing_outcome(
             first_load_fetch_kind,
             load_instruction_address,
             load_timing_plan,
             load_timing_plan.access_width(),
             source_address,
-            1,
             game_pak_prefetch_state,
             timing_surface,
         )?;
@@ -1515,13 +1516,12 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
 
         let store_instruction_address = entry_contract.instruction_address_for_op_index(1)?;
         let store_timing_plan = entry_contract.instruction_fetch_timing_plan_for_op_index(1)?;
-        let store_timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
+        let store_timing_outcome = direct_safe_store_single_word_block_transfer_materialized_instruction_timing_outcome(
             GbaMachineArm7tdmiFetchKind::Sequential,
             store_instruction_address,
             store_timing_plan,
             store_timing_plan.access_width(),
             destination_address,
-            1,
             load_timing_outcome.game_pak_prefetch_state(),
             timing_surface,
         )?;

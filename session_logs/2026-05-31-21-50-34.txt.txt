@@ -1,0 +1,31 @@
+Prepared execution checkpoint.
+
+Context:
+- Continued from the prepared static timing cleanup after commit 638c6452.
+- The next narrow target was the Thumb single-register copy-pair direct-safe chain in prepared BlockMemory execution.
+- That path already proves word alignment, direct-safe load/store surfaces, and a one-word transfer count, but still called the generic block-transfer timing helper with transfer_word_count = 1.
+
+Changes:
+- Updated `prepared_static_block_memory_execution_block.rs` so the Thumb copy-pair direct-safe chain uses the single-word block-transfer timing helpers.
+- Left the Thumb load-multiple and store-multiple direct-safe chain paths on the generic helpers because their transfer counts can be greater than one.
+
+Why:
+- This is another small removal of per-entry overhead on a hot prepared BlockMemory path without changing memory semantics or cycle accounting.
+- It keeps the long-term prepared-execution direction: prove facts once at the block/route boundary, then avoid repeated generic machinery in the hot chain body.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_single_thumb_copy_pair --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_single_register_copy_fallthrough_successor --lib`
+- `cargo test --workspace`
+- 2 Games in 1 frame-240 prepared-vs-disabled canary:
+  - `status_match=true`
+  - `hash_match=true`
+  - final hash `0x9E06B125A2607B6D`
+  - prepared instruction share `57.45%`
+  - residual generic `34.84/frame`
+
+Notes:
+- Remaining prepared runtime guards are still the BIOS-region Thumb store-multiple surfaces at `thumb:087FFB06/B08/B0A/B0C`, plus the known IE/IF word store at `thumb:087FF3B4`.
+- The direct-safe block-transfer compression gap still shows `thumb:087FFAA8` and `thumb:087FFA9A`; future work should keep widening proven prepared routes rather than reviving scalar hot-path machinery.
