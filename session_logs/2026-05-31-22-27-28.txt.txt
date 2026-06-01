@@ -1,0 +1,31 @@
+Session: 2026-05-31 22:27:28
+
+Context:
+- Continued the prepared-execution runtime work from README.md, dependency rules, prepared-execution.md, and the latest session logs.
+- Re-read the updated profile.txt. The profile now makes successful prepared-hit body/wrapper cost, runtime-boundary service, and active-tail/direct-safe fallback the main targets.
+- Started by testing a seeded Thumb copy-loop backscan idea for the hot 2 Games in 1 copy loop. The collector-level change passed focused tests and preserved canary correctness, but the active canary did not move the hot direct-safe gap. I discarded that no-benefit route rather than landing another copy-specific sidecar.
+
+Change:
+- Removed the per-run ArmRegisterFile clone from the prepared Thumb single-register block-copy backend.
+- The prepared copy backend now mutates the live register file as it commits copy work instead of cloning a scratch register file and assigning it back at the end.
+- This matches the backend's existing semantics: memory writes already commit incrementally, cycle-budget and fence breaks return partial prepared steps, and no register mutation happens before the first committed load/store body.
+- This directly targets the updated profile's hot prepared copy-loop backend and the visible vcruntime/memcpy cost under it, while keeping the work aligned with artifact-owned prepared execution rather than adding more import coverage variants.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_loop --lib`
+- `cargo test -p emulation-gba-machine thumb_single_register_copy --lib`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\20260601-copy-loop-no-register-clone-frames" --allow-visual-failures --json-out "..\captures\20260601-copy-loop-no-register-clone.json"`
+  - Result: prepared and disabled both VisibleProgress.
+  - Result: status_match=true, hash_match=true.
+  - Result: prepared_final_hash=disabled_final_hash=0x9E06B125A2607B6D.
+- `cargo test --workspace`
+
+Notes:
+- The canary's payload coverage and old-path counters stayed in the same band, which is expected for a backend-cost change rather than a coverage change.
+- Generated scratch capture files from this pass were removed.
+- Unrelated untracked captures, profile.txt, and runtime failure logs were left untouched.
+
+Next:
+- Keep following prepared-execution.md's updated priority order: make successful prepared hits cheaper/larger, turn runtime-boundary work into block-owned exits/leases, and classify or promote the remaining active-tail/direct-safe PCs.
+- The remaining hot direct-safe Thumb block-transfer gap still shows `thumb:087FFAA8` and `thumb:087FFA9A`; treat it as a coverage/handoff problem rather than another copy-loop seed sidecar.
