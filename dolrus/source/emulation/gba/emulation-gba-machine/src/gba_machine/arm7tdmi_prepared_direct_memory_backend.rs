@@ -673,9 +673,6 @@ impl GbaMachine {
                     .read_register(usize::from(first_op_cycle_floor.base_register_index()))
                     .ok()?
                     .wrapping_add(first_op_cycle_floor.start_offset());
-                if data_address != access_width.aligned_address(data_address) {
-                    return None;
-                }
                 let instruction_access_width = instruction_fetch_timing_plan.access_width();
                 let timing_outcome = if first_op_cycle_floor.kind() == GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::Load {
                     direct_safe_load_materialized_instruction_timing_outcome(
@@ -816,9 +813,6 @@ impl GbaMachine {
             base_address.wrapping_sub(offset_value)
         };
         let data_address = if pre_index { indexed_address } else { base_address };
-        if data_address != access_width.aligned_address(data_address) {
-            return None;
-        }
         let instruction_access_width = instruction_fetch_timing_plan.access_width();
         let timing_outcome = if is_read_effect {
             direct_safe_load_materialized_instruction_timing_outcome(
@@ -1138,14 +1132,6 @@ impl GbaMachine {
             if start_for_iteration == GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry {
                 let source_base_address = working_register_file.read_register(usize::from(source_base_register_index))?;
                 let data_address = source_base_address.wrapping_add(memory_effect_layout.source_start_offset());
-                if data_address != access_width.aligned_address(data_address) {
-                    self.record_prepared_direct_memory_runtime_guard(
-                        run_contract,
-                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::UnalignedAddress,
-                        Some(data_address),
-                    );
-                    return Ok(None);
-                }
                 let load_instruction_address = run_contract.instruction_address_for_op_index(0)?;
                 let load_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(0)?;
                 let load_timing_outcome = direct_safe_load_materialized_instruction_timing_outcome(
@@ -1201,6 +1187,7 @@ impl GbaMachine {
                 let loaded_value = self
                     .memory_map
                     .load_direct_safe_value(load_surface, access_width)?;
+                let loaded_value = access_width.apply_load_rotation(data_address, loaded_value);
                 working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
                 advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
                 total_cycle_count = next_total_cycle_count;
@@ -1458,14 +1445,6 @@ impl GbaMachine {
                         let destination_base_address = working_register_file.read_register(usize::from(destination_base_register_index))?;
                         destination_base_address.wrapping_add(memory_effect_layout.destination_start_offset())
                     };
-                    if data_address != access_width.aligned_address(data_address) {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::UnalignedAddress,
-                            Some(data_address),
-                        );
-                        return Ok(None);
-                    }
 
                     let instruction_access_width = instruction_fetch_timing_plan.access_width();
                     let mut timing_outcome = if memory_effect_layout.is_read_effect() {
@@ -1537,6 +1516,7 @@ impl GbaMachine {
                         let loaded_value = self
                             .memory_map
                             .load_direct_safe_value(load_surface, access_width)?;
+                        let loaded_value = access_width.apply_load_rotation(data_address, loaded_value);
                         working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
                     } else {
                         let store_value = working_register_file.read_register(usize::from(data_register_index))?;
@@ -1887,9 +1867,6 @@ impl GbaMachine {
                 .read_register(usize::from(destination_base_register_index))?;
             destination_base_address.wrapping_add(memory_effect_layout.destination_start_offset())
         };
-        if data_address != access_width.aligned_address(data_address) {
-            return Ok(None);
-        }
 
         let instruction_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(0)?;
         let instruction_access_width = instruction_fetch_timing_plan.access_width();
@@ -1954,7 +1931,7 @@ impl GbaMachine {
             let loaded_value = self
                 .memory_map
                 .load_direct_safe_value(load_surface, access_width)?;
-            Some(loaded_value)
+            Some(access_width.apply_load_rotation(data_address, loaded_value))
         } else {
             let stored_value = self
                 .arm7tdmi_register_file
@@ -2252,14 +2229,6 @@ impl GbaMachine {
                         base_address.wrapping_sub(offset_value)
                     };
                     let data_address = if pre_index { indexed_address } else { base_address };
-                    if data_address != access_width.aligned_address(data_address) {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::UnalignedAddress,
-                            Some(data_address),
-                        );
-                        return Ok(None);
-                    }
 
                     let instruction_access_width = instruction_fetch_timing_plan.access_width();
                     let mut timing_outcome = if is_read_effect {
@@ -2332,7 +2301,7 @@ impl GbaMachine {
                             .memory_map
                             .load_direct_safe_value(load_surface, access_width)?;
                         let loaded_value = match load_transform {
-                            PreparedDirectMemoryLoadTransform::None => loaded_value,
+                            PreparedDirectMemoryLoadTransform::None => access_width.apply_load_rotation(data_address, loaded_value),
                             PreparedDirectMemoryLoadTransform::ArmHalfwordSigned => {
                                 let opcode_bits = self
                                     .memory_map
@@ -2344,7 +2313,7 @@ impl GbaMachine {
                                     .memory_map
                                     .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?
                                     as u16;
-                                direct_safe_thumb_register_offset_load_value(opcode_bits, loaded_value)
+                                direct_safe_thumb_register_offset_load_value(opcode_bits, data_address, loaded_value)
                             }
                         };
                         if writeback {

@@ -1,0 +1,28 @@
+Session: 2026-05-31 21:21:49
+
+Context
+- Continued prepared ARM/GBA execution work from README, dependency rules, prepared-execution plan, recent logs, and current profile.
+- Previous checkpoint left prepared DirectMemory still runtime-guarding unaligned Thumb work-RAM accesses in 2 Games in 1, even though the direct-safe surfaces can address the aligned backing storage.
+
+Changes
+- Promoted prepared DirectMemory unaligned loads/stores by removing the alignment-only runtime guards from first-op floors and DirectMemory execution paths.
+- Applied ARM7TDMI load rotation to prepared DirectMemory reads before committing register values.
+- Made Thumb register-offset direct-safe load transforms address-aware by decoding the Thumb load/store operation and applying word/halfword rotation plus signed-halfword odd-address byte sign-extension.
+- Updated the older direct-safe memory execution path to pass the plan address into the shared Thumb register-offset transform.
+- Added focused tests for unaligned prepared Thumb word loads, halfword loads, halfword stores, and opcode-direct signed halfword loads.
+
+Verification
+- `cargo test -p emulation-gba-machine unaligned_thumb --lib`
+- `cargo test -p emulation-gba-machine opcode_direct_sign_extends_unaligned --lib`
+- `cargo test --workspace`
+- 2 Games in 1 frame-240 compare:
+  - `status_match=true`
+  - `hash_match=true`
+  - final hash `0x9E06B125A2607B6D`
+  - prepared DirectMemory runtime guard reasons dropped from previous `unaligned_address=227,store_target_unavailable=1` to `store_target_unavailable=1`
+  - prepared instruction share `57.45%`
+  - residual generic `35.60/frame`
+
+Notes
+- The remaining DirectMemory guard in the smoke is `store_target_unavailable:thumb:087FF3B4=1` at IO offset `0x200`.
+- Fresh smoke artifacts were removed after recording the result.

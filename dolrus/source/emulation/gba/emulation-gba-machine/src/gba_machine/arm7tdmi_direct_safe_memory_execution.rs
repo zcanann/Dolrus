@@ -206,7 +206,7 @@ impl GbaMachine {
                         direct_safe_arm_halfword_signed_load_value(opcode_bits, direct_safe_plan.address(), loaded_value)?
                     }
                     GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => {
-                        direct_safe_thumb_register_offset_load_value(opcode_bits as u16, loaded_value)
+                        direct_safe_thumb_register_offset_load_value(opcode_bits as u16, direct_safe_plan.address(), loaded_value)
                     }
                     _ => loaded_value,
                 };

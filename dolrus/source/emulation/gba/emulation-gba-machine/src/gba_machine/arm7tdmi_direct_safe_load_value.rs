@@ -1,27 +1,33 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiMemoryAccessWidth, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode,
+    Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
+    decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
-
-const THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK: u16 = 0xF200;
-const THUMB_REGISTER_OFFSET_HALFWORD_SIGNED_CLASS_BITS: u16 = 0x5200;
-const THUMB_REGISTER_OFFSET_SIGNED_HALFWORD_BIT: u16 = 1 << 11;
-const THUMB_REGISTER_OFFSET_SIGNED_LOAD_BIT: u16 = 1 << 10;
 
 pub(super) fn direct_safe_thumb_register_offset_load_value(
     opcode_bits: u16,
+    load_address: u32,
     loaded_value: u32,
 ) -> u32 {
-    if opcode_bits & THUMB_REGISTER_OFFSET_LOAD_STORE_CLASS_MASK != THUMB_REGISTER_OFFSET_HALFWORD_SIGNED_CLASS_BITS
-        || opcode_bits & THUMB_REGISTER_OFFSET_SIGNED_LOAD_BIT == 0
-    {
+    let Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. }) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) else {
         return loaded_value;
-    }
-
-    if opcode_bits & THUMB_REGISTER_OFFSET_SIGNED_HALFWORD_BIT == 0 {
-        sign_extend_direct_safe_byte(loaded_value as u8)
-    } else {
-        sign_extend_direct_safe_halfword(loaded_value as u16)
+    };
+    match operation {
+        Arm7tdmiThumbLoadStoreOperation::LoadWord => Arm7tdmiMemoryAccessWidth::Word.apply_load_rotation(load_address, loaded_value),
+        Arm7tdmiThumbLoadStoreOperation::LoadByte => loaded_value,
+        Arm7tdmiThumbLoadStoreOperation::LoadHalfword => Arm7tdmiMemoryAccessWidth::Halfword.apply_load_rotation(load_address, loaded_value),
+        Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => sign_extend_direct_safe_byte(loaded_value as u8),
+        Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => {
+            let loaded_halfword = Arm7tdmiMemoryAccessWidth::Halfword.apply_load_rotation(load_address, loaded_value);
+            if load_address & 1 != 0 {
+                sign_extend_direct_safe_byte(loaded_halfword as u8)
+            } else {
+                sign_extend_direct_safe_halfword(loaded_halfword as u16)
+            }
+        }
+        Arm7tdmiThumbLoadStoreOperation::StoreWord | Arm7tdmiThumbLoadStoreOperation::StoreByte | Arm7tdmiThumbLoadStoreOperation::StoreHalfword => {
+            loaded_value
+        }
     }
 }
 
