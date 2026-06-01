@@ -1,0 +1,33 @@
+Session: 2026-05-31 22:44:09
+
+Context:
+- Continued from `3e6b6bbe Remove copy chain register clone`.
+- Re-read README.md, dependency rules, the latest session logs, prepared-execution.md, and the updated profile.txt.
+- The current priority remains successful prepared-hit cost reduction before adding more narrow prepared import coverage.
+
+Change:
+- Added a trusted BlockMemory foreground execution path for entries already admitted by the foreground source guard.
+- The normal `execute_prepared_static_block_memory_execution_block_run_after_entry_source_guard` path still performs stale-current-source validation and is used by existing direct tests.
+- The foreground run now calls the trusted variant, allowing the hot Thumb single-register copy-loop and Thumb store-multiple loop routes to skip their redundant current PC/mode recheck.
+- This removes wrapper/backend guard work from successful prepared BlockMemory loop hits without broadening publication, changing fallback rules, or adding another copy-loop sidecar.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_block_memory_direct_safe_chain_rejects_stale_entry_source_after_guard --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly --lib`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_loop --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry --lib`
+- `cargo test -p emulation-gba-machine thumb_single_register_copy --lib`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\20260601-trusted-blockmemory-loop-guard-frames" --allow-visual-failures --json-out "..\captures\20260601-trusted-blockmemory-loop-guard.json"`
+  - Result: prepared and disabled both VisibleProgress.
+  - Result: status_match=true, hash_match=true.
+  - Result: prepared_final_hash=disabled_final_hash=0x9E06B125A2607B6D.
+- `cargo test --workspace`
+
+Notes:
+- Scratch canary output was removed after verification.
+- Existing unrelated untracked captures, profile.txt, and runtime failure logs were left untouched.
+- The hot direct-safe compression gap is still visible for `thumb:087FFAA8` and `thumb:087FFA9A`; this checkpoint only reduces successful prepared-hit backend guard cost.
+
+Next:
+- Continue moving successful prepared-hit work into artifact-owned paths.
+- The next likely target is direct BlockMemory payload execution from the foreground run, or a cached successor/source path that deletes source recovery from a hot success path.

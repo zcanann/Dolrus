@@ -12,7 +12,8 @@ use super::prepared_static_direct_memory_execution_block::{
     prepared_static_direct_memory_source_supports_thumb_poll_loop,
 };
 use super::prepared_static_foreground_execution_block_run_contract::{
-    GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract, execute_prepared_static_foreground_execution_block_run_after_entry_source_guard,
+    GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract,
+    execute_prepared_static_foreground_execution_block_run_after_trusted_entry_source_guard,
 };
 use super::*;
 use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
@@ -633,7 +634,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
                 prepared_static_span_payload_handle_for_run,
                 prepared_static_runtime_window_lease,
             ) {
-        execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(machine, &execution_block_run_contract)?
+        execute_prepared_static_foreground_execution_block_run_after_trusted_entry_source_guard(machine, &execution_block_run_contract)?
     } else {
         None
     };

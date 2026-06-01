@@ -698,6 +698,21 @@ pub(super) fn execute_prepared_static_block_memory_execution_block_run_after_ent
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    execute_prepared_static_block_memory_execution_block_run_with_entry_source_guard_trust(machine, run_contract, false)
+}
+
+pub(super) fn execute_prepared_static_block_memory_execution_block_run_after_trusted_entry_source_guard(
+    machine: &mut GbaMachine,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    execute_prepared_static_block_memory_execution_block_run_with_entry_source_guard_trust(machine, run_contract, true)
+}
+
+fn execute_prepared_static_block_memory_execution_block_run_with_entry_source_guard_trust(
+    machine: &mut GbaMachine,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+    trust_current_execution_source: bool,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     match run_contract.execution_route() {
         GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::GenericEntries => {
             execute_prepared_static_block_memory_generic_entry_chain_after_entry_source_guard(machine, run_contract)
@@ -709,13 +724,13 @@ pub(super) fn execute_prepared_static_block_memory_execution_block_run_after_ent
             execute_prepared_static_thumb_single_register_copy_direct_safe_chain_after_entry_source_guard(machine, run_contract)
         }
         GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyLoop => {
-            execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_guard(machine, run_contract)
+            execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_guard(machine, run_contract, trust_current_execution_source)
         }
         GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleDirectSafeChain => {
             execute_prepared_static_thumb_store_multiple_direct_safe_chain_after_entry_source_guard(machine, run_contract)
         }
         GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleLoop => {
-            execute_prepared_static_thumb_store_multiple_loop_after_entry_source_guard(machine, run_contract)
+            execute_prepared_static_thumb_store_multiple_loop_after_entry_source_guard(machine, run_contract, trust_current_execution_source)
         }
         GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleChain => {
             execute_prepared_static_thumb_store_multiple_chain_after_entry_source_guard(machine, run_contract)
@@ -757,11 +772,12 @@ fn execute_prepared_static_thumb_store_multiple_direct_safe_chain_after_entry_so
 fn execute_prepared_static_thumb_store_multiple_loop_after_entry_source_guard(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+    trust_current_execution_source: bool,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     let Some(run_parts) = run_contract.thumb_store_multiple_loop_run_parts() else {
         return Ok(None);
     };
-    if !run_parts.matches_current_execution_source(machine)? {
+    if !trust_current_execution_source && !run_parts.matches_current_execution_source(machine)? {
         return Ok(None);
     }
     let entry_contract = run_parts.entry_contract;
@@ -844,11 +860,12 @@ fn execute_prepared_static_thumb_single_register_copy_direct_safe_chain_after_en
 fn execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_guard(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+    trust_current_execution_source: bool,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     let Some(run_parts) = run_contract.thumb_single_register_copy_loop_run_parts() else {
         return Ok(None);
     };
-    if !run_parts.matches_current_execution_source(machine)? {
+    if !trust_current_execution_source && !run_parts.matches_current_execution_source(machine)? {
         return Ok(None);
     }
     let entry_contract = run_parts.entry_contract;
