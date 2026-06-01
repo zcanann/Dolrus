@@ -65,12 +65,12 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor
 
 impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span> {
     pub(super) fn new(
-        machine: &GbaMachine,
+        _machine: &GbaMachine,
         span_run_contract: &'span GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
     ) -> Self {
         Self {
             span_run_contract,
-            block_count: span_run_contract.span_descriptor(machine).block_count(),
+            block_count: span_run_contract.span_descriptor().block_count(),
             runtime_window_lease: *span_run_contract.runtime_window_lease(),
             handle_offset: 0,
             block_op_offset: 0,
@@ -91,7 +91,7 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         }
         let member_payload = self
             .span_run_contract
-            .member_payload_at_offset(machine, self.handle_offset);
+            .member_payload_at_offset(self.handle_offset);
         let span_member = member_payload.span_member();
         if span_member.is_dummy() || span_member.block_op_offset() != self.block_op_offset {
             return Ok(None);
@@ -191,18 +191,17 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
 
     fn successor_source_for_current_member_offset(
         &self,
-        machine: &GbaMachine,
+        _machine: &GbaMachine,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
         if self.handle_offset < self.block_count {
             return self
                 .span_run_contract
-                .member_payload_at_offset(machine, self.handle_offset)
+                .member_payload_at_offset(self.handle_offset)
                 .successor_source_after_member();
         }
         if self.handle_offset != self.block_count || self.block_count == 0 {
             return None;
         }
-        self.span_run_contract
-            .successor_source_after_span_completion(machine)
+        self.span_run_contract.successor_source_after_span_completion()
     }
 }

@@ -129,7 +129,7 @@ fn prepared_static_entry_contract_for_source(
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(cycle_budget),
     )
     .expect("expected prepared span run contract");
-    let entry_member = span_run_contract.span(machine).member_at_offset(0);
+    let entry_member = span_run_contract.span().member_at_offset(0);
     span_run_contract.entry_contract(entry_member, cycle_budget)
 }
 
@@ -6510,9 +6510,9 @@ fn prepared_dense_memory_span_run_executes_imported_bulk_fill_plan() {
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
     )
     .expect("expected dense prepared static span run contract");
-    assert_eq!(span_run_contract.span(&machine).count(), 1);
+    assert_eq!(span_run_contract.span().count(), 1);
     assert_eq!(
-        span_run_contract.backend_choice(&machine),
+        span_run_contract.backend_choice(),
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial
     );
     machine.clear_static_arm7tdmi_bulk_memory_plan_lookup_for_test(ArmExecutionMode::Thumb);
@@ -6583,9 +6583,9 @@ fn prepared_foreground_span_route_uses_cached_payload_when_caller_handle_is_dumm
     let super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::Span(span_run_contract) = &run_contract else {
         panic!("expected foreground Span route");
     };
-    assert_eq!(span_run_contract.span(&machine).count(), 1);
+    assert_eq!(span_run_contract.span().count(), 1);
     assert_eq!(
-        span_run_contract.backend_choice(&machine),
+        span_run_contract.backend_choice(),
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial
     );
     machine.clear_static_arm7tdmi_bulk_memory_plan_lookup_for_test(ArmExecutionMode::Thumb);
@@ -6659,7 +6659,7 @@ fn prepared_dense_memory_shared_image_span_run_uses_local_bulk_plan_handle() {
     )
     .expect("expected dense prepared shared-image static span run contract");
     assert_eq!(
-        span_run_contract.backend_choice(&machine),
+        span_run_contract.backend_choice(),
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial
     );
     machine.clear_static_arm7tdmi_bulk_memory_plan_lookup_for_test(ArmExecutionMode::Thumb);
@@ -6724,9 +6724,9 @@ fn prepared_dense_memory_span_run_executes_adjacent_bulk_fill_members() {
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected dense prepared static span run contract");
-    assert_eq!(span_run_contract.span(&machine).count(), 2);
+    assert_eq!(span_run_contract.span().count(), 2);
     assert_eq!(
-        span_run_contract.backend_choice(&machine),
+        span_run_contract.backend_choice(),
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial
     );
 
@@ -6806,9 +6806,9 @@ fn prepared_dense_memory_span_run_executes_adjacent_bulk_copy_members_as_one_pay
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected dense prepared static span run contract");
-    assert_eq!(span_run_contract.span(&machine).count(), 2);
+    assert_eq!(span_run_contract.span().count(), 2);
     assert_eq!(
-        span_run_contract.backend_choice(&machine),
+        span_run_contract.backend_choice(),
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial
     );
 
@@ -9730,7 +9730,7 @@ fn prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_reloo
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected prepared static span run contract");
-    assert_eq!(span_run_contract.span(&machine).count(), 4);
+    assert_eq!(span_run_contract.span().count(), 4);
     let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
         .unwrap()
         .expect("expected prepared static span to execute");
@@ -9783,7 +9783,7 @@ fn prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relook
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected prepared static span run contract");
-    assert_eq!(span_run_contract.span(&machine).count(), 2);
+    assert_eq!(span_run_contract.span().count(), 2);
     let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
         .unwrap()
         .expect("expected prepared static multi-op span to execute");
@@ -9854,7 +9854,7 @@ fn combined_prepared_import_keeps_mixed_fallthrough_entries_contiguous() {
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected mixed prepared static span run contract");
-    assert_eq!(span_run_contract.span(&machine).count(), 3);
+    assert_eq!(span_run_contract.span().count(), 3);
     let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
         .unwrap()
         .expect("expected mixed prepared static span to execute");
@@ -9915,7 +9915,7 @@ fn prepared_static_span_run_allows_terminal_branch_descriptor_instruction() {
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected terminal branch prepared static span run contract");
-    assert_eq!(span_run_contract.span(&machine).count(), 1);
+    assert_eq!(span_run_contract.span().count(), 1);
     let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
         .unwrap()
         .expect("expected terminal branch prepared static span to execute");
@@ -9979,7 +9979,7 @@ fn prepared_static_span_run_includes_terminal_branch_as_last_member() {
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected prepared static span run contract");
-    assert_eq!(span_run_contract.span(&machine).count(), 2);
+    assert_eq!(span_run_contract.span().count(), 2);
     let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
         .unwrap()
         .expect("expected prepared static span with terminal branch to execute");
@@ -10070,7 +10070,7 @@ fn prepared_static_span_run_includes_thumb_pop_indirect_branch_as_last_member() 
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected prepared static span run contract");
-    assert_eq!(span_run_contract.span(&machine).count(), 2);
+    assert_eq!(span_run_contract.span().count(), 2);
     let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
         .unwrap()
         .expect("expected prepared span ending in pop plus indirect branch to execute");
@@ -10137,7 +10137,7 @@ fn prepared_static_span_run_stops_after_runtime_flushing_member() {
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected prepared static span run contract");
-    assert_eq!(span_run_contract.span(&machine).count(), 2);
+    assert_eq!(span_run_contract.span().count(), 2);
     let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
         .unwrap()
         .expect("expected prepared static span to execute the runtime-flushing prefix");

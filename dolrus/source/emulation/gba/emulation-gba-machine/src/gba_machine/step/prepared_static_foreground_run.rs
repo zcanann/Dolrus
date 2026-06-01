@@ -335,9 +335,12 @@ fn trusted_static_exit_successor_source_matches_current_execution(
 
 fn execute_prepared_static_span_run_contract_if_runnable_after_entry_source_guard(
     machine: &mut GbaMachine,
-    run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    run_contract: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract>,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    if !run_contract.is_runnable(machine) {
+    let Some(run_contract) = run_contract else {
+        return Ok(None);
+    };
+    if !run_contract.is_runnable() {
         return Ok(None);
     }
     execute_prepared_static_execution_block_span_run_after_entry_source_guard(machine, &run_contract)
@@ -353,6 +356,7 @@ fn execute_prepared_static_span_run_for_source_after_entry_source_guard(
         return execute_prepared_static_span_run_contract_if_runnable_after_entry_source_guard(
             machine,
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload_handle(
+                machine,
                 prepared_static_span_payload_handle_for_run,
                 prepared_static_runtime_window_lease,
             ),
@@ -383,6 +387,7 @@ fn execute_prepared_static_register_or_span_foreground_run_after_entry_source_gu
         return execute_prepared_static_span_run_contract_if_runnable_after_entry_source_guard(
             machine,
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload_handle(
+                machine,
                 prepared_static_span_payload_handle_for_run,
                 prepared_static_runtime_window_lease,
             ),
@@ -404,6 +409,7 @@ fn execute_prepared_static_register_or_span_foreground_run_after_entry_source_gu
     execute_prepared_static_span_run_contract_if_runnable_after_entry_source_guard(
         machine,
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload_handle(
+            machine,
             prepared_static_span_payload_handle_for_run,
             prepared_static_runtime_window_lease,
         ),

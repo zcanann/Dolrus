@@ -1,0 +1,56 @@
+Checkpoint: copied Span foreground payloads
+
+Goal context
+- Continue shifting prepared execution toward artifact-owned, no-allocation foreground runs.
+- Remove stale successful-hit paths that reopen prepared payload arenas while executing.
+
+What changed
+- Span foreground run contracts now copy the span execution payload at admission.
+- Span route selection, member cursor setup, member payload iteration, and successor-source recovery now read from the copied payload in the run contract.
+- The span payload handle remains only for test introspection; runtime execution no longer needs it after admission.
+- Updated tests to use payload-owned Span contract accessors.
+- Updated prepared-execution.md to record this as completed baseline work.
+
+Why it matters
+- Span joins DirectMemory, BlockMemory, Control, and RegisterOrSpan in the copied-payload contract model.
+- Successful Span hits no longer reopen the span payload arena for route selection or member cursor work.
+- The dummy/default path remains ZII-friendly: zero handles fail closed to no run, and dummy payloads do no work.
+
+Verification
+- cargo fmt
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine span_member_contracts_validate_entry_until_span_entry_guard_has_run --lib
+- cargo test -p emulation-gba-machine dense_memory_span_contracts_choose_dense_memory_serial_backend --lib
+- cargo test -p emulation-gba-machine prepared_static_execution_block --lib
+- cargo test -p emulation-gba-machine prepared_static_span_run --lib
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run --lib
+- cargo test -p emulation-gba-machine prepared_foreground_span_route_uses_cached_payload_when_caller_handle_is_dummy --lib
+- cargo test --workspace --quiet
+- 2 Games in 1 - Brother Bear & The Lion King, 20s, 4-GBA prepared compare canary:
+  - prepared status: VisibleProgress
+  - disabled status: VisibleProgress
+  - status_match: true
+  - hash_match: true
+  - prepared_final_hash: 0x9E06B125A2607B6D
+  - disabled_final_hash: 0x9E06B125A2607B6D
+
+Observed metrics
+- Prepared payload remained performance-relevant:
+  - prepared_instr_share: 57.63%
+  - prepared payload: 26,378.10 B/frame
+  - prepared runs: 1,276.33/frame
+  - old path: 12,955.52 instr/frame
+- Prepared span compression:
+  - runs: 244,616
+  - instructions: 4,229,379
+  - average instructions/span: 17.28
+  - average blocks/span: 1.51
+- Remaining hot fallback gap:
+  - thumb:087FF26C = 444,484 direct_safe instructions
+  - thumb:087FF254 = 418,594 direct_safe instructions
+  - block-transfer compression gap still includes thumb:087FFAA8 and thumb:087FFA9A.
+
+Next direction
+- With foreground payload ownership now consistent across the main prepared contract families, return to the measured fallback gap.
+- The next target should be a route-owned/fused DirectMemory poll block or a narrow successor/fence token for the 087FF254/087FF26C and 087FFA9A/087FFAA8 shapes.
+- Keep broad BlockMemory first-entry guard elision off the table; it already produced the white-frame failure.
