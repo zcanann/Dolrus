@@ -17,10 +17,10 @@ use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
 use emulation_gba_io::{
     GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA1CNT_HI_OFFSET, GBA_IO_REGISTER_DMA2CNT_HI_OFFSET,
     GBA_IO_REGISTER_DMA2CNT_LO_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_LO_OFFSET, GBA_IO_REGISTER_DMA3SAD_LO_OFFSET,
-    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET,
-    GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET,
-    GBA_IO_REGISTER_WAITCNT_OFFSET,
+    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET,
+    GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET,
+    GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
 };
 use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
@@ -4404,6 +4404,113 @@ fn prepared_direct_memory_entry_executes_thumb_interrupt_control_halfword_store_
     assert_eq!(
         counters.prepared_direct_memory_runtime_guard_reason_counts()[GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StoreTargetUnavailable.index()],
         0
+    );
+}
+
+#[test]
+fn prepared_direct_memory_entry_executes_thumb_interrupt_control_word_store_with_runtime_flush() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const IE_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IE_OFFSET as u32;
+    const IF_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IF_OFFSET as u32;
+    let interrupt_mask = GbaInterruptKind::VBlank.bit_mask();
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6011u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            request_interrupt(register_bank, GbaInterruptKind::VBlank);
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)
+        })
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_write(2, 1, 4, 0),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, (u32::from(interrupt_mask) << 16) | u32::from(interrupt_mask))?;
+            register_file.write_register(2, IE_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
+        .unwrap()
+        .expect("expected prepared interrupt-control word store to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert!(prepared_run_step.requires_runtime_flush_after_read());
+    assert!(!prepared_run_step.requires_post_instruction_dma_service());
+    assert_eq!(read_halfword(&machine, IE_ADDRESS), interrupt_mask);
+    assert_eq!(read_halfword(&machine, IF_ADDRESS) & interrupt_mask, 0);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+    assert_eq!(
+        counters.prepared_direct_memory_runtime_guard_reason_counts()[GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StoreTargetUnavailable.index()],
+        0
+    );
+}
+
+#[test]
+fn prepared_direct_memory_entry_rejects_interrupt_control_word_store_when_pending_irq_would_become_serviceable() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const IE_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IE_OFFSET as u32;
+    const IF_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IF_OFFSET as u32;
+    let interrupt_mask = GbaInterruptKind::VBlank.bit_mask();
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6011u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .memory_map
+        .with_io_register_bank_mut(|register_bank| {
+            request_interrupt(register_bank, GbaInterruptKind::VBlank);
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 1)
+        })
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_write(2, 1, 4, 0),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, u32::from(interrupt_mask))?;
+            register_file.write_register(2, IE_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64).unwrap();
+
+    assert!(prepared_run_step.is_none());
+    assert_eq!(read_halfword(&machine, IE_ADDRESS), 0);
+    assert_eq!(read_halfword(&machine, IF_ADDRESS) & interrupt_mask, interrupt_mask);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(
+        counters.prepared_direct_memory_runtime_guard_reason_counts()[GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StoreTargetUnavailable.index()],
+        1
     );
 }
 

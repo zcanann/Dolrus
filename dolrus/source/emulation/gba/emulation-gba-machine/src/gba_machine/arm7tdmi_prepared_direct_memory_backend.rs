@@ -27,9 +27,10 @@ use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequenti
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_safe_io_store::{
     audio_byte_store_can_execute_in_active_tail, audio_halfword_store_can_execute_in_active_tail, audio_word_store_can_execute_in_active_tail,
-    interrupt_control_halfword_store_can_execute_in_active_tail, ppu_halfword_store_can_execute_in_active_tail, ppu_word_store_can_execute_in_active_tail,
-    safe_io_thumb_store_requires_post_instruction_dma_service, safe_io_thumb_store_requires_runtime_flush_after_store,
-    timer_halfword_store_can_execute_in_active_tail, timer_word_store_can_execute_in_active_tail, waitcnt_halfword_store_can_execute_in_active_tail,
+    interrupt_control_halfword_store_can_execute_in_active_tail, interrupt_control_word_store_can_execute_in_active_tail,
+    ppu_halfword_store_can_execute_in_active_tail, ppu_word_store_can_execute_in_active_tail, safe_io_thumb_store_requires_post_instruction_dma_service,
+    safe_io_thumb_store_requires_runtime_flush_after_store, timer_halfword_store_can_execute_in_active_tail, timer_word_store_can_execute_in_active_tail,
+    waitcnt_halfword_store_can_execute_in_active_tail,
 };
 use super::arm7tdmi_store_value::direct_safe_arm_store_value;
 use super::arm7tdmi_timing::{
@@ -915,6 +916,17 @@ impl GbaMachine {
 
         if access_width == Arm7tdmiMemoryAccessWidth::Halfword && interrupt_control_halfword_store_can_execute_in_active_tail(data_address) {
             if !self.interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(data_address, store_value as u16)? {
+                return Ok(None);
+            }
+            let mut execution_context = self.begin_arm7tdmi_execution_context();
+            execution_context
+                .memory_view
+                .store(data_address, access_width, store_value)?;
+            return Ok(Some(PreparedDirectMemoryStoreExecution::runtime_boundary_without_replay(true, false)));
+        }
+
+        if access_width == Arm7tdmiMemoryAccessWidth::Word && interrupt_control_word_store_can_execute_in_active_tail(data_address) {
+            if !self.interrupt_control_word_store_leaves_no_serviceable_pending_irq(data_address, store_value)? {
                 return Ok(None);
             }
             let mut execution_context = self.begin_arm7tdmi_execution_context();

@@ -1,0 +1,25 @@
+Session: 2026-05-31 21:27:36
+
+Context
+- Continued after promoting unaligned prepared DirectMemory.
+- Followed the remaining 2 Games in 1 prepared DirectMemory runtime guard: `store_target_unavailable` at IO offset `0x200`.
+
+Changes
+- Added interrupt-control word-store support for prepared DirectMemory and shared safe-IO predicates.
+- The new path handles word stores at IE/IF (`0x04000200`) when the combined IE write and IF clear leave no serviceable pending IRQ, then forces a runtime boundary.
+- Added tests for both the executable IE/IF word-store case and the rejected case where the store would leave a pending IRQ serviceable.
+
+Verification
+- `cargo test -p emulation-gba-machine interrupt_control_word_store --lib`
+- `cargo test --workspace`
+- 2 Games in 1 frame-240 compare:
+  - `status_match=true`
+  - `hash_match=true`
+  - final hash `0x9E06B125A2607B6D`
+  - prepared instruction share `57.57%`
+  - residual generic `35.82/frame`
+
+Notes
+- The live remaining `store_target_unavailable` did not disappear because the PC opcode is `thumb:087FF3B4 half=0x8020`, a halfword store to IE, not the new word-store case.
+- That halfword store is still rejected because it appears to be the serviceable-pending-IRQ case; this should remain scalar unless we introduce an explicit prepared IRQ-boundary handoff.
+- Fresh smoke artifacts were removed after recording the result.

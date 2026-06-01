@@ -47,6 +47,10 @@ pub(super) const fn interrupt_control_halfword_store_can_execute_in_active_tail(
     )
 }
 
+pub(super) const fn interrupt_control_word_store_can_execute_in_active_tail(store_address: u32) -> bool {
+    store_address == GBA_IO_REGISTER_IE_ADDRESS
+}
+
 pub(super) const fn waitcnt_halfword_store_can_execute_in_active_tail(store_address: u32) -> bool {
     store_address == GBA_IO_REGISTER_WAITCNT_ADDRESS
 }
@@ -923,6 +927,22 @@ impl GbaMachine {
         Ok(master_interrupt_enable == 0 || (interrupt_enable & interrupt_request) == 0)
     }
 
+    pub(in crate::gba_machine) fn interrupt_control_word_store_leaves_no_serviceable_pending_irq(
+        &self,
+        store_address: u32,
+        stored_value: u32,
+    ) -> Result<bool, DolrusError> {
+        if store_address != GBA_IO_REGISTER_IE_ADDRESS {
+            return Ok(false);
+        }
+        let register_bank = self.memory_map.io_register_bank()?;
+        let interrupt_enable = (stored_value as u16) & GBA_IO_INTERRUPT_MASK;
+        let interrupt_request = register_bank.interrupt_request() & !(((stored_value >> 16) as u16) & GBA_IO_INTERRUPT_MASK);
+        let master_interrupt_enable = register_bank.master_interrupt_enable();
+
+        Ok(master_interrupt_enable == 0 || (interrupt_enable & interrupt_request) == 0)
+    }
+
     pub(in crate::gba_machine) fn safe_io_thumb_store_can_execute_in_active_tail(
         &self,
         store_address: u32,
@@ -951,6 +971,9 @@ impl GbaMachine {
                 self.dma_halfword_store_can_execute_in_active_tail(store_address, stored_halfword)
             }
             Arm7tdmiMemoryAccessWidth::Word => {
+                if interrupt_control_word_store_can_execute_in_active_tail(store_address) {
+                    return self.interrupt_control_word_store_leaves_no_serviceable_pending_irq(store_address, stored_value);
+                }
                 if timer_word_store_can_execute_in_active_tail(store_address) {
                     return Ok(true);
                 }
