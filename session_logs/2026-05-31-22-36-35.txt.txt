@@ -1,0 +1,35 @@
+Session: 2026-05-31 22:36:35
+
+Context:
+- Continued immediately after pushing `aed331e5 Remove copy loop register clone`.
+- Stayed on the updated prepared-execution profile priority: successful prepared hits should be cheaper before adding more narrow import coverage.
+
+Change:
+- Removed the scratch ArmRegisterFile clone from the prepared Thumb single-register copy direct-safe chain route.
+- The route now reads and updates the live register file directly after all first-entry decline checks pass and the copy-pair timing budget is proven.
+- This keeps partial prepared execution semantics intact: once a copy pair writes memory and advances registers, later chain stops commit that prefix and hand off through existing run facts.
+- Store-multiple and load-multiple chain scratch register files were intentionally left in place. A broad text edit briefly disturbed the load-chain commit, and the workspace suite caught it; that unrelated path was restored before this checkpoint.
+
+Verification:
+- `cargo test -p emulation-gba-machine thumb_single_register_copy --lib`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\20260601-copy-chain-no-register-clone-frames" --allow-visual-failures --json-out "..\captures\20260601-copy-chain-no-register-clone.json"`
+  - Result: prepared and disabled both VisibleProgress.
+  - Result: status_match=true, hash_match=true.
+  - Result: prepared_final_hash=disabled_final_hash=0x9E06B125A2607B6D.
+- Initial `cargo test --workspace` exposed the accidental load-chain commit removal:
+  - `prepared_block_memory_foreground_entry_packs_thumb_load_multiple_fallthrough_successor`
+  - `prepared_block_memory_foreground_entry_packs_thumb_load_multiple_terminal_pop_program_counter`
+  - `step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry`
+- Restored the load-chain commit and reran:
+  - `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple --lib`
+  - `cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry --lib`
+  - `cargo test -p emulation-gba-machine thumb_single_register_copy --lib`
+  - `cargo test --workspace`
+
+Notes:
+- Generated scratch canary captures were removed.
+- Existing unrelated untracked captures, profile.txt, and runtime failure logs were left untouched.
+
+Next:
+- Continue removing successful-prepared-hit overhead only where the commit/decline semantics are explicit.
+- Treat register/direct-memory scratch register clones more carefully: several of them intentionally support pre-commit declines for control-flow-capable register ops.

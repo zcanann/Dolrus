@@ -1416,7 +1416,6 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
     machine.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
     let timing_surface = machine.arm7tdmi_timing_surface;
     let mut game_pak_prefetch_state = machine.arm7tdmi_game_pak_prefetch_state;
-    let mut working_register_file = machine.arm7tdmi_register_file.clone();
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
     let mut entry_index = 0_u16;
     let mut executed_instruction_count = 0_u32;
@@ -1427,7 +1426,7 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
         let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
             break;
         };
-        if !entry_run.matches_register_file_execution_source(&working_register_file)? {
+        if !entry_run.matches_register_file_execution_source(&machine.arm7tdmi_register_file)? {
             if !run_facts.has_executed() {
                 return Ok(None);
             }
@@ -1465,8 +1464,12 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
         let destination_base_register_index = copy_run_facts.destination_base_register_index();
         let data_register_index = copy_run_facts.data_register_index();
 
-        let source_address = working_register_file.read_register(usize::from(source_base_register_index))?;
-        let destination_address = working_register_file.read_register(usize::from(destination_base_register_index))?;
+        let source_address = machine
+            .arm7tdmi_register_file
+            .read_register(usize::from(source_base_register_index))?;
+        let destination_address = machine
+            .arm7tdmi_register_file
+            .read_register(usize::from(destination_base_register_index))?;
         if source_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(source_address)
             || destination_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(destination_address)
         {
@@ -1545,18 +1548,24 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
         let loaded_value = machine
             .memory_map
             .load_direct_safe_word(load_proof.load_surface())?;
-        working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
+        machine
+            .arm7tdmi_register_file
+            .write_register(usize::from(data_register_index), loaded_value)?;
         let next_source_address = source_address.wrapping_add(Arm7tdmiMemoryAccessWidth::Word.byte_count());
-        working_register_file.write_register(usize::from(source_base_register_index), next_source_address)?;
-        advance_program_counter_for_sequential_execution(&mut working_register_file, entry_contract.execution_mode())?;
+        machine
+            .arm7tdmi_register_file
+            .write_register(usize::from(source_base_register_index), next_source_address)?;
+        advance_program_counter_for_sequential_execution(&mut machine.arm7tdmi_register_file, entry_contract.execution_mode())?;
 
         machine.invalidate_arm7tdmi_decode_cache_for_work_ram_write(destination_address, Arm7tdmiMemoryAccessWidth::Word);
         machine
             .memory_map
             .store_direct_safe_word(store_surface, loaded_value)?;
         let next_destination_address = destination_address.wrapping_add(Arm7tdmiMemoryAccessWidth::Word.byte_count());
-        working_register_file.write_register(usize::from(destination_base_register_index), next_destination_address)?;
-        advance_program_counter_for_sequential_execution(&mut working_register_file, entry_contract.execution_mode())?;
+        machine
+            .arm7tdmi_register_file
+            .write_register(usize::from(destination_base_register_index), next_destination_address)?;
+        advance_program_counter_for_sequential_execution(&mut machine.arm7tdmi_register_file, entry_contract.execution_mode())?;
 
         let prepared_run_step = GbaMachineArm7tdmiActiveBlockTailRunStep::new(entry_cycle_count, 2, None);
         let should_stop = record_prepared_static_execution_block_entry_run_facts(
@@ -1581,7 +1590,6 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
     if !run_facts.has_executed() {
         return Ok(None);
     }
-    machine.arm7tdmi_register_file = working_register_file;
     machine.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
     machine.arm7tdmi_next_instruction_fetch_is_sequential = true;
     let last_instruction_address = last_instruction_address
