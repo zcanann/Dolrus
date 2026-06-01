@@ -1,0 +1,49 @@
+Checkpoint: slimmed DirectMemory poll-tail run contracts
+
+Goal context
+- Continue moving prepared execution toward source/artifact-owned foreground runs with less contract setup and duplicated state.
+- Keep correctness gates tight around the 2 Games in 1 visual failure lane.
+
+What changed
+- DirectMemory poll-tail run contracts now carry only:
+  - the proven poll-tail source
+  - the runtime window lease
+- Removed duplicate entry contract, memory layout, exit contract, and direct-memory payload fields from the poll-tail run contract.
+- Poll-tail execution now derives the budgeted entry contract from the source+lease and reads immutable backend fields directly from the copied poll-tail source.
+- The run contract is now `Copy`, matching its compact source+lease shape.
+- Updated prepared-execution.md to record the completed cleanup.
+
+Why it matters
+- The poll-tail source already owns the immutable backend facts needed by the prepared backend.
+- Removing the duplicate run-contract fields trims foreground setup on a route that exists specifically to recover hot suppressed DirectMemory poll tails.
+- This keeps the design moving toward one admitted artifact/source plus a lease, instead of layering adapters over the same payload data.
+
+Verification
+- cargo fmt
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll --lib
+- cargo test -p emulation-gba-machine active_tail_pending_prepared_source_matches_direct_memory_poll_tail --lib
+- cargo test --workspace --quiet
+- 2 Games in 1 - Brother Bear & The Lion King, 20s, 4-GBA prepared compare canary:
+  - prepared status: VisibleProgress
+  - disabled status: VisibleProgress
+  - status_match: true
+  - hash_match: true
+  - prepared_final_hash: 0x9E06B125A2607B6D
+  - disabled_final_hash: 0x9E06B125A2607B6D
+
+Observed metrics
+- Prepared payload remained performance-relevant:
+  - prepared_instr_share: 57.56%
+  - prepared payload: 26,734.49 B/frame
+  - prepared runs: 1,290.88/frame
+  - old path: 13,169.31 instr/frame
+- Remaining hot direct-safe gap:
+  - thumb:087FF26C = 444,484 direct_safe instructions
+  - thumb:087FF254 = 418,594 direct_safe instructions
+  - block-transfer compression gap remains around thumb:087FFAA8 and thumb:087FFA9A.
+
+Next direction
+- Continue from the measured fallback gap rather than adding new sidecars.
+- Favor a route-owned fused DirectMemory poll block or a narrow successor/fence token for the hot 087FF254/087FF26C and 087FFA9A/087FFAA8 shapes.
+- Keep broad BlockMemory first-entry guard elision out of default work; it already caused the white-frame canary failure.

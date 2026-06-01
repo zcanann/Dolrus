@@ -59,13 +59,10 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
     instruction_address: u32,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract {
     tail_source: GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
-    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    memory_effect_layout: EffectGraphMemoryEffectLayout,
-    exit_contract: EffectGraphPreparedExitContract,
-    direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
@@ -377,13 +374,9 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract {
         if !runtime_window_lease.has_cycle_budget() {
             return None;
         }
-        let entry_contract = tail_source.entry_contract(runtime_window_lease);
         Some(Self {
             tail_source,
-            entry_contract,
-            memory_effect_layout: tail_source.memory_effect_layout,
-            exit_contract: tail_source.exit_contract,
-            direct_memory_payload: tail_source.direct_memory_payload,
+            runtime_window_lease,
         })
     }
 }
@@ -495,22 +488,24 @@ pub(super) fn execute_prepared_static_direct_memory_poll_tail_run(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    let tail_source = run_contract.tail_source;
+    let entry_contract = tail_source.entry_contract(run_contract.runtime_window_lease);
     let Some(prepared_run_step) = machine.try_execute_prepared_static_known_thumb_direct_memory_poll_loop_tail_entry_run(
-        run_contract.entry_contract,
-        run_contract.memory_effect_layout,
-        run_contract.direct_memory_payload,
-        run_contract.exit_contract,
-        run_contract.tail_source.start(),
+        entry_contract,
+        tail_source.memory_effect_layout,
+        tail_source.direct_memory_payload,
+        tail_source.exit_contract,
+        tail_source.start(),
     )?
     else {
         return Ok(None);
     };
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
-    let trusted_static_exit = trusted_static_exit_for_direct_memory_poll_tail_current_successor(machine, run_contract.tail_source)?;
+    let trusted_static_exit = trusted_static_exit_for_direct_memory_poll_tail_current_successor(machine, tail_source)?;
     record_prepared_static_execution_block_entry_run_facts(
         machine,
         &mut run_facts,
-        run_contract.entry_contract,
+        entry_contract,
         &prepared_run_step,
         trusted_static_exit,
         prepared_run_step.executed_instruction_count() as u16,
