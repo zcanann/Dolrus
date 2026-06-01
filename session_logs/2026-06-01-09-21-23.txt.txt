@@ -1,0 +1,30 @@
+Dolrus session log - 2026-06-01 09:21:23
+
+Goal:
+- Continue prepared-execution work toward fused analyzed ARM/Thumb blocks and less line-by-line GBA execution.
+- Focus on the remaining 2 Games in 1 DirectMemory poll-loop/direct-safe pocket without reopening broad unsafe lookup paths.
+
+Context read:
+- README.md, docs/architecture/dependency-rules.md, docs/architecture/plans/prepared-execution.md.
+- Latest session logs: 2026-06-01-09-04-50 and 2026-06-01-08-49-49.
+- Recent captures and code around DirectMemory poll-tail lookup, active-tail direct-safe handoff, foreground prepared runs, and the DirectMemory backend.
+
+Work completed:
+- Tested a narrow continuation idea: letting an existing DirectMemory poll-tail artifact carry back to the loop head after a taken tail branch, so a suppressed/runtime-boundary head could retry the fused poll-loop backend without global lookup reopening.
+- The 2 Games in 1 4-GBA frame canary rejected that shape. Prepared execution reached visible progress but diverged into a solid green-ish frame/hash while disabled reached the expected title path. The runtime code experiment was discarded.
+- Added a regression test documenting the safe boundary: DirectMemory poll-tail artifacts may continue across compare/terminal tail PCs, but must not reopen the loop head as a tail continuation.
+- Updated prepared-execution.md to record the failed head-carry attempt and make it an explicit non-goal. The next viable poll-loop win needs an entry-owned fused poll block/source with stronger runtime-boundary and timing facts, not a tail successor token.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll --lib
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run --lib
+- cargo test --workspace --quiet
+
+Canary note:
+- The discarded experiment was checked with 2 Games in 1, 4-GBA prepared-vs-disabled frame canary. It failed hash equality, so no runtime behavior from that experiment was kept.
+
+Next recommended work:
+- Stop trying to make the tail artifact do head admission.
+- Investigate an entry-owned DirectMemory poll-loop block/source that owns the head load, compare tail, branch exit, runtime quiet window, fetch/timing state, and successor in one artifact.
+- Keep using the 2 Games in 1 frame canary as the gate; it catches visually subtle but real poll-loop timing/control mistakes.

@@ -125,6 +125,7 @@ Treat these as guardrails, not active priorities:
 - Span foreground run contracts now copy their span payload at admission, so span route selection, member cursor iteration, and successor-source recovery read the admitted payload instead of reopening the span payload arena during execution.
 - Startup bulk-memory plans are quarantined out of `prepared-static-all` because `prepared-static-bulk-plans-only` produced a wrong frame-240 hash from tiny copy payloads. Keep that lane diagnostic until bulk plans own stronger source/fence/timing facts or are deleted.
 - A broad attempt to extend trusted first-entry admission to every BlockMemory chain route failed the 2 Games in 1 20s 4-GBA compare canary with prepared ending on a solid white frame while disabled reached visible progress. Keep current BlockMemory chain entry guards unless a narrower route-owned token proves the exact entry/source/register-file condition for that chain shape.
+- A narrow attempt to carry a DirectMemory poll-tail artifact back to the loop head after a taken tail branch also failed the 2 Games in 1 4-GBA frame canary, ending prepared execution on a solid green-ish frame while disabled reached the expected title path. Keep poll-tail artifacts tail-only; loop-head admission needs an entry-owned fused poll block/source with stronger runtime-boundary and timing facts.
 
 ## Immediate Work
 
@@ -259,6 +260,7 @@ Do not spend standalone sessions on:
 - More span-head/source cache cleanup unless it deletes successful-hit source recovery, table reopening, lookup recording, or source-to-contract work.
 - More suppressed-miss counter/source decoding cleanup unless a fresh profile shows it has become hot again.
 - More poll-tail proof or min-budget cleanup unless it is part of a fused head+tail prepared poll block.
+- Carrying DirectMemory poll-tail artifacts back to the loop head as a successor token. That shortcut is too coarse; the head must be entered through an entry-owned fused poll block/source, not a tail continuation.
 - More BlockMemory route wrappers for already-routed copy/store loops unless the profile shows a new shape and the change removes generic dispatch, per-hit contract work, or backend body work.
 - Broad BlockMemory first-entry guard elision. The 2 Games in 1 20s 4-GBA compare canary proved that carrying the foreground current-source guard into every generic/direct-safe chain backend is too coarse: prepared reached `EndedOnSolidWhiteFrame` with final hash `0x9069F142270E7D45` while disabled reached `VisibleProgress` with `0x9E06B125A2607B6D`.
 - More copy-loop sidecars that are not cached as part of the prepared block artifact.
