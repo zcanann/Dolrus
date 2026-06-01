@@ -1,0 +1,40 @@
+Session: 2026-05-31 21:35:47
+
+Goal
+- Continue the prepared-execution long-term track: make successful prepared ARM7TDMI/GBA blocks cheaper and more artifact-owned, while avoiding stale sidecars and preserving the 2 Games in 1 canary.
+
+Context read
+- Reviewed README delivery priorities, dependency rules, prepared-execution.md, profile.txt, and the two latest session logs.
+- Recent state before this checkpoint:
+  - Prepared DirectMemory now supports unaligned Thumb direct memory and quiet IE/IF word stores.
+  - 2 Games in 1 frame-240 compare was hash-exact.
+  - The latest profile still points at prepared-hit overhead, especially the Thumb single-register copy-loop route/body.
+
+Work completed
+- Split the Thumb single-register copy-loop backend into:
+  - a guarded public entry that keeps the existing current PC/mode validation for generic callers.
+  - a prevalidated entry for the route-owned foreground path after its entry-source guard has already succeeded.
+- Routed `execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_guard` to the prevalidated backend entry.
+- Applied the same pattern to the sibling Thumb store-multiple loop path, which had the same double current-source validation shape.
+
+Why
+- The hot copy-loop foreground route already proves the current execution source before calling the backend.
+- The backend immediately repeated that validation, adding extra PC/mode reads and instruction-address recovery on a successful prepared hit.
+- This removes redundant successful-hit work without adding another route, sidecar, import shape, or weakening the generic guarded backend API.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly --lib`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_store_multiple_loop_directly --lib`
+- `cargo test --workspace`
+- 2 Games in 1 frame-240 prepared-vs-disabled smoke:
+  - status_match=true
+  - hash_match=true
+  - final hash `0x9E06B125A2607B6D`
+  - prepared instruction share `57.46%`
+  - residual generic `35.03/frame`
+  - remaining DirectMemory runtime guard is still the expected IE/IF store target at `thumb:087FF3B4`.
+
+Next
+- Continue on successful prepared-hit cost and artifact ownership.
+- The next likely target is still the copy-loop backend body: its timing walk calls the block-transfer timing helper for each copied word even when memory commit is already bulked. Any further win should batch or cache timing/fence facts as part of the prepared block artifact, not as another foreground sidecar.

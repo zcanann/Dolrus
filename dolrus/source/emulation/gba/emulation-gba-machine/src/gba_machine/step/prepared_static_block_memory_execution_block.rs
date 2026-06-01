@@ -783,7 +783,8 @@ fn execute_prepared_static_thumb_store_multiple_loop_after_entry_source_guard(
             );
         return Ok(None);
     }
-    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_store_multiple_run_contract(run_parts.store_multiple_run_contract)?;
+    let prepared_run_attempt =
+        machine.try_execute_prepared_static_thumb_store_multiple_run_contract_after_current_execution_guard(run_parts.store_multiple_run_contract)?;
     match prepared_run_attempt {
         crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => {
             let (trusted_static_exit, member_op_count) = run_parts.trusted_static_exit_for_run(machine, &prepared_run_step)?;
@@ -869,7 +870,8 @@ fn execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_gu
             );
         return Ok(None);
     }
-    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_single_register_block_copy_run_contract(run_parts.copy_run_contract)?;
+    let prepared_run_attempt =
+        machine.try_execute_prepared_static_thumb_single_register_block_copy_run_contract_after_current_execution_guard(run_parts.copy_run_contract)?;
     match prepared_run_attempt {
         crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => {
             let (trusted_static_exit, member_op_count) = run_parts.trusted_static_exit_for_run(machine, &prepared_run_step)?;

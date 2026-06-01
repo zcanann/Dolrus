@@ -1098,10 +1098,18 @@ impl GbaMachine {
         copy_run_contract: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract,
     ) -> Result<GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt, DolrusError> {
         let run_contract = copy_run_contract.entry_contract;
-        let copy_run_facts = copy_run_contract.facts;
         if !run_contract.validate_current_execution(self)? {
             return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         }
+        self.try_execute_prepared_static_thumb_single_register_block_copy_run_contract_after_current_execution_guard(copy_run_contract)
+    }
+
+    pub(in crate::gba_machine) fn try_execute_prepared_static_thumb_single_register_block_copy_run_contract_after_current_execution_guard(
+        &mut self,
+        copy_run_contract: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract,
+    ) -> Result<GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt, DolrusError> {
+        let run_contract = copy_run_contract.entry_contract;
+        let copy_run_facts = copy_run_contract.facts;
         let source_base_register_index = copy_run_facts.source_base_register_index;
         let destination_base_register_index = copy_run_facts.destination_base_register_index;
         let data_register_index = copy_run_facts.data_register_index;
@@ -1982,6 +1990,17 @@ impl GbaMachine {
         store_multiple_run_contract: GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleRunContract,
     ) -> Result<GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt, DolrusError> {
         let run_contract = store_multiple_run_contract.entry_contract;
+        if !run_contract.validate_current_execution(self)? {
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+        }
+        self.try_execute_prepared_static_thumb_store_multiple_run_contract_after_current_execution_guard(store_multiple_run_contract)
+    }
+
+    pub(in crate::gba_machine) fn try_execute_prepared_static_thumb_store_multiple_run_contract_after_current_execution_guard(
+        &mut self,
+        store_multiple_run_contract: GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleRunContract,
+    ) -> Result<GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt, DolrusError> {
+        let run_contract = store_multiple_run_contract.entry_contract;
         let exit_contract = store_multiple_run_contract.exit_contract;
         let block_transfer_facts = store_multiple_run_contract.facts;
         let destination_base_register_index = block_transfer_facts.base_register_index();
@@ -1989,10 +2008,6 @@ impl GbaMachine {
         let transfer_byte_count = block_transfer_facts.transfer_byte_count();
         let register_walk_plan = Arm7tdmiThumbBlockDataTransferRegisterWalkPlan::new(block_transfer_facts.data_register_mask());
         let loop_control_effect = block_transfer_facts.store_loop_control_effect;
-
-        if !run_contract.validate_current_execution(self)? {
-            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-        }
 
         let initial_base_address = self
             .arm7tdmi_register_file
