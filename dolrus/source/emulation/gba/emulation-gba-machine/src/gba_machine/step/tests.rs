@@ -10769,6 +10769,52 @@ fn silent_prepared_lookup_after_instruction_suppresses_scalar_singleton() {
 }
 
 #[test]
+fn prepared_lookup_inside_cached_static_block_does_not_record_missing_execution_block() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        3,
+    )]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    let prepared_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    super::cache_prepared_static_instruction_execution_source(
+        &mut machine,
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_source),
+    );
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(instruction_step.instruction_address(), ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_source = super::prepared_static_instruction_execution_source_after_instruction_or_carried_cursor(
+        &mut machine,
+        &instruction_step,
+        None,
+        super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
+    )
+    .unwrap();
+
+    assert_eq!(prepared_source, None);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::ExecutionBlockMissing.index()],
+        0
+    );
+}
+
+#[test]
 fn active_tail_direct_safe_run_caps_before_nearby_prepared_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const PREPARED_TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 12;

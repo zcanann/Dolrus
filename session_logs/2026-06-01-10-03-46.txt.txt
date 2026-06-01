@@ -1,0 +1,30 @@
+Session: 2026-06-01 10:03:46
+
+Goal
+- Continue moving prepared ARM/Thumb execution toward block-owned execution and lower per-instruction overhead.
+- Keep pruning stale lookup behavior that reports/does work for paths already covered by cached prepared state.
+
+Context
+- Read README.md, docs/architecture/dependency-rules.md, prepared-execution.md, and the two most recent session logs before continuing.
+- Recent profile/captures show the default 2 Games in 1 compare path still reaches prepared infrastructure but frame-240 hashes diverge.
+- The current hot prepared misses remain around the Thumb direct-memory poll/copy pocket near 087FF254-087FF272, especially 087FF256 and 087FF26E.
+
+Changes
+- Added a cached prepared-source coverage check before reporting a dummy execution-block handle as ExecutionBlockMissing.
+- If the requested instruction address is a non-entry address inside the currently cached prepared static source and the mode matches, lookup returns no source without recording a miss.
+- Added a regression test proving that probing inside a cached static Thumb block does not increment lookup, activation miss, or execution-block-missing counters.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_lookup_inside_cached_static_block_does_not_record_missing_execution_block --lib
+- cargo test --workspace --quiet
+- 2 Games in 1 compare smoke, 4 GBA, 5 seconds, frame 240:
+  - Both prepared and disabled runs made VisibleProgress.
+  - Hash mismatch remains: prepared 0x073BD7D7B532B145, disabled 0xAC7EBA974FB97C45.
+  - Activation misses moved only slightly, from the prior 136-ish count to 135.
+  - Hot execution-block-missing PCs still include thumb:087FF256=49 and thumb:087FF26E=49.
+
+Takeaway
+- This is good ZII/noise cleanup, not the real 2 Games fix.
+- The next useful task is to inspect why after-instruction/source handoff probes inside or near 087FF254-087FF272 still reopen as ExecutionBlockMissing despite hot direct-safe summaries.
+- Avoid more tiny poll-tail shortcuts unless the next change creates a complete block-owned successor/source contract or a complete fused DirectMemory poll/copy block.

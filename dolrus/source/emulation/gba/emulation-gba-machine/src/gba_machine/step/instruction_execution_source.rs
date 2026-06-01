@@ -667,6 +667,30 @@ fn cached_prepared_static_block_entry_source_for_address_and_mode(
     Some(prepared_static_source)
 }
 
+fn cached_prepared_static_source_covers_non_entry_address(
+    machine: &GbaMachine,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+) -> bool {
+    let prepared_static_source = *machine.arm7tdmi_cached_prepared_static_source;
+    if prepared_static_source.is_dummy()
+        || prepared_static_source.execution_mode() != execution_mode
+        || instruction_address <= prepared_static_source.instruction_address()
+    {
+        return false;
+    }
+    let Some(source_byte_count) = u32::from(prepared_static_source.op_count()).checked_mul(execution_mode.instruction_width_bytes()) else {
+        return false;
+    };
+    let Some(source_end_address) = prepared_static_source
+        .instruction_address()
+        .checked_add(source_byte_count)
+    else {
+        return false;
+    };
+    instruction_address < source_end_address
+}
+
 fn suppress_unprofitable_prepared_static_scalar_source(
     machine: &mut GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
@@ -844,6 +868,9 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     if execution_block_handle.is_dummy() {
+        if cached_prepared_static_source_covers_non_entry_address(machine, instruction_address, execution_mode) {
+            return None;
+        }
         record_prepared_static_lookup_miss(
             machine,
             instruction_address,
