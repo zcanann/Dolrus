@@ -204,6 +204,95 @@ pub(crate) fn direct_safe_store_block_transfer_materialized_instruction_timing_o
     )
 }
 
+pub(crate) fn direct_safe_load_single_word_block_transfer_materialized_instruction_timing_outcome(
+    fetch_kind: GbaMachineArm7tdmiFetchKind,
+    instruction_address: u32,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    data_address: u32,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+) -> Result<GbaMachineArm7tdmiInstructionTimingOutcome, DolrusError> {
+    if single_word_block_transfer_uses_direct_access_timing(timing_surface, data_address, GbaMachineArm7tdmiAccessSource::DataLoad) {
+        return direct_safe_load_materialized_instruction_timing_outcome(
+            fetch_kind,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            instruction_access_width,
+            data_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            game_pak_prefetch_state,
+            timing_surface,
+        );
+    }
+
+    direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
+        fetch_kind,
+        instruction_address,
+        instruction_fetch_timing_plan,
+        instruction_access_width,
+        data_address,
+        1,
+        game_pak_prefetch_state,
+        timing_surface,
+    )
+}
+
+pub(crate) fn direct_safe_store_single_word_block_transfer_materialized_instruction_timing_outcome(
+    fetch_kind: GbaMachineArm7tdmiFetchKind,
+    instruction_address: u32,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    instruction_access_width: Arm7tdmiMemoryAccessWidth,
+    data_address: u32,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+) -> Result<GbaMachineArm7tdmiInstructionTimingOutcome, DolrusError> {
+    if single_word_block_transfer_uses_direct_access_timing(timing_surface, data_address, GbaMachineArm7tdmiAccessSource::DataStore) {
+        return direct_safe_store_materialized_instruction_timing_outcome(
+            fetch_kind,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            instruction_access_width,
+            data_address,
+            Arm7tdmiMemoryAccessWidth::Word,
+            game_pak_prefetch_state,
+            timing_surface,
+        );
+    }
+
+    direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
+        fetch_kind,
+        instruction_address,
+        instruction_fetch_timing_plan,
+        instruction_access_width,
+        data_address,
+        1,
+        game_pak_prefetch_state,
+        timing_surface,
+    )
+}
+
+fn single_word_block_transfer_uses_direct_access_timing(
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+    data_address: u32,
+    data_access_source: GbaMachineArm7tdmiAccessSource,
+) -> bool {
+    let data_access_region = GbaMachineArm7tdmiAccessRegion::from_address(data_address);
+    access_cycle_count_for_region(
+        timing_surface,
+        data_access_region,
+        Arm7tdmiMemoryAccessWidth::Word,
+        data_access_source,
+        GbaMachineArm7tdmiAccessKind::NonSequential,
+    ) == access_cycle_count_for_region(
+        timing_surface,
+        data_access_region,
+        Arm7tdmiMemoryAccessWidth::Word,
+        data_access_source,
+        GbaMachineArm7tdmiAccessKind::Sequential,
+    )
+}
+
 fn direct_safe_block_transfer_materialized_instruction_timing_outcome(
     fetch_kind: GbaMachineArm7tdmiFetchKind,
     instruction_address: u32,

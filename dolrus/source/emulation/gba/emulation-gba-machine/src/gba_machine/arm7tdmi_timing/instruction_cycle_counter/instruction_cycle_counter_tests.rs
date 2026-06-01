@@ -5,9 +5,12 @@ use emulation_gba_io::{GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank};
 use super::{
     GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiAccessSource, GbaMachineArm7tdmiFetchKind,
     GbaMachineArm7tdmiInstructionCycleCounter, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiTimingSurface,
-    access_cycle_count_for_register_bank, block_data_transfer_body_cycle_count, direct_safe_load_materialized_instruction_timing_outcome,
-    game_pak_prefetch_capacity_halfword_count, instruction_fetch_access_cycle_count_for_register_bank,
-    instruction_fetch_waitstate_cycle_count_for_register_bank, prefetch_overlap_progress_for_register_bank,
+    access_cycle_count_for_register_bank, block_data_transfer_body_cycle_count, direct_safe_load_block_transfer_materialized_instruction_timing_outcome,
+    direct_safe_load_materialized_instruction_timing_outcome, direct_safe_load_single_word_block_transfer_materialized_instruction_timing_outcome,
+    direct_safe_store_block_transfer_materialized_instruction_timing_outcome,
+    direct_safe_store_single_word_block_transfer_materialized_instruction_timing_outcome, game_pak_prefetch_capacity_halfword_count,
+    instruction_fetch_access_cycle_count_for_register_bank, instruction_fetch_waitstate_cycle_count_for_register_bank,
+    prefetch_overlap_progress_for_register_bank,
 };
 use crate::gba_machine::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState;
 
@@ -45,6 +48,94 @@ fn compact_direct_safe_thumb_load_timing_matches_cycle_counter_for_safe_surfaces
         PREFETCHED_TEST_WAITCNT,
         Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0002, 2)),
     );
+}
+
+#[test]
+fn single_word_block_transfer_timing_helper_matches_block_transfer_timing() {
+    for data_address in [
+        0x0200_2404,
+        0x0300_0100,
+        0x0800_0400,
+        GAME_PAK_REGION_1_DATA_ADDRESS,
+    ] {
+        assert_single_word_block_transfer_timing_helper_matches_block_transfer_timing(
+            GbaMachineArm7tdmiFetchKind::NonSequential,
+            0x0800_0000,
+            data_address,
+            TEST_WAITCNT,
+            None,
+        );
+        assert_single_word_block_transfer_timing_helper_matches_block_transfer_timing(
+            GbaMachineArm7tdmiFetchKind::Sequential,
+            0x0800_0002,
+            data_address,
+            PREFETCHED_TEST_WAITCNT,
+            Some(GbaMachineArm7tdmiGamePakPrefetchState::new(0x0800_0002, 2)),
+        );
+    }
+}
+
+fn assert_single_word_block_transfer_timing_helper_matches_block_transfer_timing(
+    fetch_kind: GbaMachineArm7tdmiFetchKind,
+    instruction_address: u32,
+    data_address: u32,
+    waitcnt: u16,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+) {
+    let mut register_bank = GbaIoRegisterBank::new();
+    register_bank
+        .write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), waitcnt)
+        .unwrap();
+    let timing_surface = GbaMachineArm7tdmiTimingSurface::from_register_bank(&register_bank);
+    let instruction_fetch_timing_plan =
+        GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(instruction_address), ArmExecutionMode::Thumb);
+    let instruction_access_width = Arm7tdmiMemoryAccessWidth::Halfword;
+
+    let compact_load_timing_outcome = direct_safe_load_single_word_block_transfer_materialized_instruction_timing_outcome(
+        fetch_kind,
+        instruction_address,
+        instruction_fetch_timing_plan,
+        instruction_access_width,
+        data_address,
+        game_pak_prefetch_state,
+        timing_surface,
+    )
+    .unwrap();
+    let block_load_timing_outcome = direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
+        fetch_kind,
+        instruction_address,
+        instruction_fetch_timing_plan,
+        instruction_access_width,
+        data_address,
+        1,
+        game_pak_prefetch_state,
+        timing_surface,
+    )
+    .unwrap();
+    assert_eq!(compact_load_timing_outcome, block_load_timing_outcome);
+
+    let compact_store_timing_outcome = direct_safe_store_single_word_block_transfer_materialized_instruction_timing_outcome(
+        fetch_kind,
+        instruction_address,
+        instruction_fetch_timing_plan,
+        instruction_access_width,
+        data_address,
+        game_pak_prefetch_state,
+        timing_surface,
+    )
+    .unwrap();
+    let block_store_timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
+        fetch_kind,
+        instruction_address,
+        instruction_fetch_timing_plan,
+        instruction_access_width,
+        data_address,
+        1,
+        game_pak_prefetch_state,
+        timing_surface,
+    )
+    .unwrap();
+    assert_eq!(compact_store_timing_outcome, block_store_timing_outcome);
 }
 
 #[derive(Clone, Copy)]

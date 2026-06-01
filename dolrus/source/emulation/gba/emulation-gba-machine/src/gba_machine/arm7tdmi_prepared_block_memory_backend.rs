@@ -29,7 +29,9 @@ use super::arm7tdmi_store_value::direct_safe_arm_store_value;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter,
     GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiTimingSurface, direct_safe_load_block_transfer_materialized_instruction_timing_outcome,
-    direct_safe_store_block_transfer_materialized_instruction_timing_outcome, register_only_materialized_instruction_timing_outcome,
+    direct_safe_load_single_word_block_transfer_materialized_instruction_timing_outcome,
+    direct_safe_store_block_transfer_materialized_instruction_timing_outcome,
+    direct_safe_store_single_word_block_transfer_materialized_instruction_timing_outcome, register_only_materialized_instruction_timing_outcome,
 };
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
@@ -1188,13 +1190,12 @@ impl GbaMachine {
                         };
                         let load_timing_plan = copy_run_contract.instruction_fetch_timing_plan_for_copy_op_index(load_op_index);
                         let pair_source_address = source_address.wrapping_add(u32::from(pair_index).saturating_mul(4));
-                        let load_timing_outcome = direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
+                        let load_timing_outcome = direct_safe_load_single_word_block_transfer_materialized_instruction_timing_outcome(
                             load_fetch_kind,
                             load_instruction_address,
                             load_timing_plan,
                             load_timing_plan.access_width(),
                             pair_source_address,
-                            1,
                             bulk_game_pak_prefetch_state,
                             timing_surface,
                         )?;
@@ -1216,13 +1217,12 @@ impl GbaMachine {
                         let store_instruction_address = copy_run_contract.instruction_address_for_copy_op_index(store_op_index);
                         let store_timing_plan = copy_run_contract.instruction_fetch_timing_plan_for_copy_op_index(store_op_index);
                         let pair_destination_address = destination_address.wrapping_add(u32::from(pair_index).saturating_mul(4));
-                        let store_timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
+                        let store_timing_outcome = direct_safe_store_single_word_block_transfer_materialized_instruction_timing_outcome(
                             GbaMachineArm7tdmiFetchKind::Sequential,
                             store_instruction_address,
                             store_timing_plan,
                             store_timing_plan.access_width(),
                             pair_destination_address,
-                            1,
                             load_timing_outcome.game_pak_prefetch_state(),
                             timing_surface,
                         )?;
@@ -1297,13 +1297,12 @@ impl GbaMachine {
                             Some(source_address),
                         ));
                     };
-                    let load_timing_outcome = direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
+                    let load_timing_outcome = direct_safe_load_single_word_block_transfer_materialized_instruction_timing_outcome(
                         load_fetch_kind,
                         load_instruction_address,
                         load_timing_plan,
                         load_timing_plan.access_width(),
                         source_address,
-                        1,
                         game_pak_prefetch_state,
                         timing_surface,
                     )?;
@@ -1349,13 +1348,12 @@ impl GbaMachine {
                         }
                         true
                     };
-                    let store_timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
+                    let store_timing_outcome = direct_safe_store_single_word_block_transfer_materialized_instruction_timing_outcome(
                         GbaMachineArm7tdmiFetchKind::Sequential,
                         store_instruction_address,
                         store_timing_plan,
                         store_timing_plan.access_width(),
                         destination_address,
-                        1,
                         load_timing_outcome.game_pak_prefetch_state(),
                         timing_surface,
                     )?;

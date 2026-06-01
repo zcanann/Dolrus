@@ -1,0 +1,34 @@
+Session: 2026-05-31 21:40:36
+
+Goal
+- Continue reducing successful prepared-hit cost on the measured Thumb single-register copy-loop path without adding foreground sidecars or widening unsafe static publication.
+
+Work completed
+- Added single-word block-transfer timing helpers:
+  - `direct_safe_load_single_word_block_transfer_materialized_instruction_timing_outcome`
+  - `direct_safe_store_single_word_block_transfer_materialized_instruction_timing_outcome`
+- The helpers use the direct materialized word load/store timing path only when the active timing surface proves nonsequential and sequential word data cycles are identical for that data region.
+- Regions with distinct timing, including Game Pak/ROM, keep the original block-transfer timing path.
+- Updated the Thumb single-register copy-loop backend to use these helpers for its one-register LDMIA/STMIA copy pairs in both the bulk-copy body and scalar fallback body.
+- Added a timing equivalence test that compares the new helper against the original one-word block-transfer timing across EWRAM, IWRAM, and Game Pak addresses with and without prefetch state.
+
+Why
+- The copy-loop body is hot in the active profile.
+- Memory commit was already bulked, but timing still paid the heavier block-transfer helper for each one-register copy op.
+- For direct-safe RAM surfaces where sequential/nonsequential cycles are equal, a one-register block transfer has the same cycle outcome as direct word access; the helper captures that proof and leaves ROM timing untouched.
+
+Validation
+- `cargo test -p emulation-gba-machine single_word_block_transfer_timing_helper_matches_block_transfer_timing --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly --lib`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget --lib`
+- `cargo test --workspace`
+- 2 Games in 1 frame-240 prepared-vs-disabled smoke:
+  - status_match=true
+  - hash_match=true
+  - final hash `0x9E06B125A2607B6D`
+  - prepared instruction share `57.44%`
+  - residual generic `35.10/frame`
+
+Next
+- Continue moving copy-loop timing and writeback facts into cached prepared artifacts.
+- The remaining bigger win is to batch repeated copy-loop body timing rather than iterating over every copied word when the prepared payload already owns a homogeneous body and direct-safe bulk memory surface.
