@@ -1,0 +1,34 @@
+Session: 2026-05-31 23:13:31
+
+Context:
+- Continued after `dd2dd5a0 Trust admitted register entry guard`.
+- Re-read README, dependency rules, the two latest session logs, and the prepared-execution plan.
+- Focused on making successful prepared hits cheaper without adding one-off sidecars.
+
+Change:
+- Recalibrated `docs/architecture/plans/prepared-execution.md` with the latest completed foreground wrapper bypasses.
+- Recorded that RegisterOrSpan register payloads now safely use a trusted first-entry helper after current source admission.
+- Recorded a failed broad BlockMemory chain guard-elision experiment so future work does not repeat it.
+
+Experiment:
+- Tried carrying the trusted foreground current-source admission bit into every BlockMemory generic/direct-safe chain backend.
+- Focused tests and `cargo check -p emulation-gba-machine` passed during the experiment:
+  - `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry --lib`
+  - `cargo test -p emulation-gba-machine prepared_static_span_run --lib`
+  - `cargo check -p emulation-gba-machine`
+- The 2 Games in 1 20s 4-GBA compare canary failed:
+  - prepared: `EndedOnSolidWhiteFrame`, hash `0x9069F142270E7D45`
+  - disabled: `VisibleProgress`, hash `0x9E06B125A2607B6D`
+- The code experiment was reverted; only the plan update remains.
+
+Verification:
+- No Rust code changes remain in the checkpoint.
+- Scratch canary output `captures/20260601-trusted-blockmemory-chains*` was removed.
+
+Notes:
+- Existing unrelated untracked captures, profile.txt, and runtime failure logs were left untouched.
+- The direct-safe/block-transfer gap still needs a route-owned token or fused prepared artifact, not broad first-entry guard elision.
+
+Next:
+- Continue with source/successor handoff for the `087FFA9A..087FFAB0` copy body.
+- Prefer complete prepared artifacts or narrow route-owned continuation tokens over guard removal in generic BlockMemory chains.
