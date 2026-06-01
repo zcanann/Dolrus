@@ -1,0 +1,28 @@
+Continued prepared-execution artifact ownership work after the trusted register-entry checkpoint and the failed broad BlockMemory guard-elision experiment.
+
+Changes:
+- Slimmed `GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract` so release builds no longer retain the arena payload handle after copying the immutable payload into the run contract. The handle remains under `#[cfg(test)]` for cached-artifact path assertions.
+- Gave `GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract` the same copied-payload shape, so successful Control hits no longer fetch the immutable payload from the arena during execution.
+- Updated foreground Control admission call sites to pass `machine` while constructing the copied run contract.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark DirectMemory/Control copied-payload run-contract slimming as completed.
+
+Verification:
+- `cargo fmt`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_singleton_carries_self_loop_successor_source --lib`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_carries_fallthrough_successor_source_without_span_dispatch --lib`
+- `cargo test -p emulation-gba-machine prepared_control_entry_source_executes_terminal_thumb_branch_without_span_member_dispatch --lib`
+- `cargo test --workspace`
+- 2 Games in 1 20s 4-GBA prepared-vs-disabled compare:
+  - command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --allow-visual-failures --json-out "..\captures\20260601-copied-control-direct-contracts.json"`
+  - prepared_status=`VisibleProgress`
+  - disabled_status=`VisibleProgress`
+  - status_match=true
+  - hash_match=true
+  - prepared_final_hash=disabled_final_hash=`0x9E06B125A2607B6D`
+  - scratch JSON capture was removed after reading the result.
+
+Notes:
+- This is a small but durable hot-path cleanup: DirectMemory and Control successful hits now carry the execution artifact fields they need directly instead of holding a runtime handle solely to rediscover immutable payload data.
+- Register and BlockMemory run contracts still retain payload handles because they stream entry payloads from arena-backed entry arrays during execution; copying those requires a larger packed/fused artifact decision rather than this simple treatment.
+- Left the existing unrelated untracked captures, profile, and runtime failure logs untouched.

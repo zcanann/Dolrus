@@ -747,9 +747,11 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             }
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::ControlEntry => {
                 let payload_handle = entry_member.prepared_control_execution_payload_handle();
-                if let Some(control_run_contract) =
-                    GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_payload_handle(payload_handle, prepared_static_runtime_window_lease)
-                {
+                if let Some(control_run_contract) = GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_payload_handle(
+                    machine,
+                    payload_handle,
+                    prepared_static_runtime_window_lease,
+                ) {
                     execute_prepared_static_control_execution_block_run_after_entry_source_guard(machine, &control_run_contract)?
                 } else {
                     None

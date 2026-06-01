@@ -25,6 +25,7 @@ use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedS
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
+    #[cfg(test)]
     payload_handle: ArenaHandle,
     payload: GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
@@ -296,6 +297,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
             return None;
         }
         Some(Self {
+            #[cfg(test)]
             payload_handle,
             payload,
             runtime_window_lease,

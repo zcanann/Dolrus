@@ -21,7 +21,9 @@ use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedS
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract {
+    #[cfg(test)]
     payload_handle: ArenaHandle,
+    payload: GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
@@ -117,14 +119,21 @@ impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload {
 
 impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract {
     pub(super) fn from_payload_handle(
+        machine: &GbaMachine,
         payload_handle: ArenaHandle,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
         if payload_handle.is_dummy() || !runtime_window_lease.has_cycle_budget() {
             return None;
         }
+        let payload = *machine.prepared_static_control_execution_block_payload_ref_for_handle(payload_handle);
+        if payload.is_dummy() {
+            return None;
+        }
         Some(Self {
+            #[cfg(test)]
             payload_handle,
+            payload,
             runtime_window_lease,
         })
     }
@@ -139,15 +148,8 @@ impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract {
         false
     }
 
-    fn payload<'a>(
-        &'a self,
-        machine: &'a GbaMachine,
-    ) -> Option<&'a GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload> {
-        let payload = machine.prepared_static_control_execution_block_payload_ref_for_handle(self.payload_handle);
-        if payload.is_dummy() {
-            return None;
-        }
-        Some(payload)
+    const fn payload(&self) -> GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload {
+        self.payload
     }
 }
 
@@ -196,9 +198,7 @@ pub(super) fn execute_prepared_static_control_execution_block_run_after_entry_so
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    let Some(payload) = run_contract.payload(machine).copied() else {
-        return Ok(None);
-    };
+    let payload = run_contract.payload();
     let entry_contract = payload.entry_contract(run_contract.runtime_window_lease);
     let Some(prepared_run_step) = machine.execute_prepared_static_control_entry_run(entry_contract, payload.exit_contract)? else {
         return Ok(None);
